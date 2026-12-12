@@ -6,10 +6,13 @@ require __DIR__ . '/src/layout.php';
 
 use SportCard101\Auth;
 use SportCard101\SignupGuard;
+use SportCard101\EmailVerify;
 
 if (Auth::check()) {
     redirect('/member/');
 }
+
+EmailVerify::ensureColumns($pdo);
 
 $ref  = isset($_GET['ref']) ? preg_replace('/[^A-Z0-9]/', '', strtoupper((string)$_GET['ref'])) : null;
 $error = null;
@@ -85,14 +88,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ->execute([(int) $plan['id'], $id]);
             }
 
-            Auth::attempt($pdo, $username, $password);
+            // No auto-login any more: the address has to be confirmed first.
+            // That is the whole point - a bot can fill a form, but it cannot
+            // read mail at an address it does not own.
+            $sent = EmailVerify::issue($pdo, (int) $id, $email, $username);
 
             if ($plan && (int) $plan['price_cents'] > 0) {
-                flash('success', 'Account created. Finish setting up ' . $plan['name'] . ' to unlock everything.');
-                redirect('/member/account.php');
+                $_SESSION['pending_plan'] = $plan['slug'];
             }
-            flash('success', 'Welcome to SportCard101! Your free account is ready.');
-            redirect('/member/');
+            flash(
+                $sent ? 'success' : 'info',
+                $sent
+                    ? 'Account created. Check ' . $email . ' for the link that confirms it.'
+                    : 'Account created, but the confirmation email could not be sent. Request a new one below.'
+            );
+            redirect('/verify.php');
         }
     }
     }
