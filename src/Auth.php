@@ -18,6 +18,9 @@ use PDO;
 final class Auth
 {
     /** Authenticate by username OR email. Loads role + subscription into session. */
+    /** Why the last attempt() failed: 'credentials', 'unverified', or null. */
+    public static ?string $lastFailure = null;
+
     public static function attempt(PDO $pdo, string $login, string $password): bool
     {
         $stmt = $pdo->prepare(
@@ -28,11 +31,46 @@ final class Auth
         $u = $stmt->fetch();
 
         if (!$u || $u['status'] !== 'active' || !password_verify($password, $u['password_hash'])) {
+            self::$lastFailure = 'credentials';
             return false;
         }
 
+        // Correct password, but the address was never confirmed. Admins are
+        // exempt so a mail outage can never lock the owner out of their own
+        // site, and EmailVerify::isVerified() returns true when the columns
+        // are missing, so an install that has not migrated is unaffected.
+        if ($u['role'] !== 'superadmin' && !EmailVerify::isVerified($pdo, (int) $u['id'])) {
+            self::$lastFailure = 'unverified';
+            return false;
+        }
+        self::$lastFailure = null;
+
         session_regenerate_id(true);
         $_SESSION['uid']        = (int)$u['id'];
+        $_SESSION['username']   = $u['username'];
+        $_SESSION['email']      = $u['email'];
+        $_SESSION['role']       = $u['role'];
+        $_SESSION['sub_status'] = $u['sub_status'];
+        return true;
+    }
+
+    /**
+     * Start a session for a known user id, without a password.
+     *
+     * Only for flows that have already proved identity another way — today
+     * that is redeeming an emailed verification link. Suspended accounts are
+     * still refused.
+     */
+    public static function login(PDO $pdo, int $userId): bool
+    {
+        $q = $pdo->prepare('SELECT id, username, email, role, status, sub_status FROM users WHERE id = ? LIMIT 1');
+        $q->execute([$userId]);
+        $u = $q->fetch();
+        if (!$u || $u['status'] !== 'active') {
+            return false;
+        }
+        session_regenerate_id(true);
+        $_SESSION['uid']        = (int) $u['id'];
         $_SESSION['username']   = $u['username'];
         $_SESSION['email']      = $u['email'];
         $_SESSION['role']       = $u['role'];

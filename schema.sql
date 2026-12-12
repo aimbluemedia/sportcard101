@@ -23,6 +23,11 @@ CREATE TABLE IF NOT EXISTS users (
     stripe_customer_id VARCHAR(64) DEFAULT NULL,
     stripe_sub_id      VARCHAR(64) DEFAULT NULL,
     -- Affiliate program:
+    -- Email verification (members must confirm before they can log in):
+    email_verified_at DATETIME DEFAULT NULL,
+    verify_hash       CHAR(64) DEFAULT NULL,
+    verify_sent_at    DATETIME DEFAULT NULL,
+    -- Affiliate program:
     affiliate_code VARCHAR(16) DEFAULT NULL,  -- this member's own referral code
     referred_by    VARCHAR(16) DEFAULT NULL,  -- affiliate_code that referred them
     created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

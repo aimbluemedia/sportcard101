@@ -16,6 +16,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare("UPDATE users SET status = IF(status='active','suspended','active') WHERE id=? AND role='member'")->execute([$id]);
             flash('info', 'Member status updated.');
             break;
+        case 'delete':
+            // role='member' in the WHERE is the guard: a forged id can never
+            // delete a superadmin. Every table that points at users cascades
+            // (referrals, searches, inventory, snapshots), so this leaves
+            // nothing orphaned.
+            $who = $pdo->prepare("SELECT username FROM users WHERE id=? AND role='member'");
+            $who->execute([$id]);
+            $name = $who->fetchColumn();
+            if ($name === false) {
+                flash('error', 'That member no longer exists.');
+                break;
+            }
+            $del = $pdo->prepare("DELETE FROM users WHERE id=? AND role='member'");
+            $del->execute([$id]);
+            flash($del->rowCount() > 0 ? 'success' : 'error',
+                $del->rowCount() > 0
+                    ? 'Deleted ' . $name . ' and everything belonging to them.'
+                    : 'Could not delete that member.');
+            break;
         case 'set_plan':
             $planId = ($_POST['plan_id'] ?? '') !== '' ? (int)$_POST['plan_id'] : null;
             $sub    = in_array($_POST['sub_status'] ?? '', ['none','trialing','active','past_due','canceled'], true) ? $_POST['sub_status'] : 'none';
@@ -73,7 +92,14 @@ layout_header('Members', 'admin');
             </td>
             <td><?= (int)$m['refs'] ?></td>
             <td><?= e(date('M j, Y', strtotime($m['created_at']))) ?></td>
-            <td></td>
+            <td>
+                <form method="post" class="inline"
+                      onsubmit="return confirm('Delete <?= e(addslashes($m['username'])) ?> permanently?\n\nTheir saved searches, collection and referrals go too. This cannot be undone.')">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$m['id'] ?>">
+                    <button class="btn btn-sm btn-danger" type="submit">Delete</button>
+                </form>
+            </td>
         </tr>
     <?php endforeach; ?>
     </tbody>
