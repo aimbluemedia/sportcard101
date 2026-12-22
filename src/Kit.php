@@ -36,21 +36,21 @@ final class Kit
     /**
      * Create a broadcast from the matches that just went out by email.
      *
-     * @param array<int,array<string,mixed>> $matches
+     * @param array<int,array<string,mixed>> $display rows from DealAlerts::displayFields
      * @return array{0:bool,1:string,2:?int} [ok, message, broadcast id]
      */
-    public static function broadcast(array $cfg, array $matches): array
+    public static function broadcast(array $cfg, array $display): array
     {
-        if (!$matches) {
+        if (!$display) {
             return [false, 'Nothing to send.', null];
         }
         if (!self::enabled($cfg)) {
             return [false, 'Kit is off or has no API key.', null];
         }
 
-        $n       = count($matches);
+        $n       = count($display);
         $subject = self::subject($cfg, $n);
-        $body    = self::content($cfg, $matches);
+        $body    = self::content($cfg, $display);
 
         $payload = [
             // Required by the API, every one of them.
@@ -59,7 +59,7 @@ final class Kit
                                    . ' — ' . date('M j, Y g:ia'),
             'public'            => (bool) ($cfg['public'] ?? false),
             'published_at'      => date('c'),
-            'preview_text'      => self::previewText($matches),
+            'preview_text'      => self::previewText($display),
             'subject'           => $subject,
             'subscriber_filter' => self::filter($cfg),
         ];
@@ -192,11 +192,10 @@ final class Kit
         ]);
     }
 
-    /** @param array<int,array<string,mixed>> $matches */
-    private static function previewText(array $matches): string
+    /** @param array<int,array<string,mixed>> $display */
+    private static function previewText(array $display): string
     {
-        $first = $matches[0];
-        $title = trim((string) ($first['ai_card'] ?? '')) ?: trim((string) ($first['title'] ?? ''));
+        $title = trim((string) ($display[0]['card'] ?? ''));
         if ($title === '') {
             return 'Fresh picks from the SportCard101 scanner.';
         }
@@ -206,11 +205,11 @@ final class Kit
     /**
      * Reuses the alert email's own HTML so the broadcast looks like the alert.
      *
-     * @param array<int,array<string,mixed>> $matches
+     * @param array<int,array<string,mixed>> $display
      */
-    private static function content(array $cfg, array $matches): string
+    private static function content(array $cfg, array $display): string
     {
-        $html = DealAlerts::emailHtml($matches);
+        $html = DealAlerts::emailHtmlFromDisplay($display);
 
         // Kit refuses to SEND a broadcast whose body has no unsubscribe link.
         // A Classic template adds one itself; a Starting point template does

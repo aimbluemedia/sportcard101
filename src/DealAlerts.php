@@ -292,7 +292,33 @@ final class DealAlerts
         return $out;
     }
 
-    private static function displayFields(array $m): array
+    /**
+     * One logged alert by id, in the same shape history() returns.
+     * Used by the admin "Send to Kit" button.
+     */
+    public static function emailById(PDO $pdo, int $id): ?array
+    {
+        try {
+            self::ensureTable($pdo);
+            $st = $pdo->prepare('SELECT id, sent_at, match_count, payload FROM alert_emails WHERE id = ?');
+            $st->execute([$id]);
+            $r = $st->fetch();
+        } catch (\Throwable $e) {
+            return null;
+        }
+        if (!$r) {
+            return null;
+        }
+        $items = json_decode((string) $r['payload'], true);
+        return [
+            'id'          => (int) $r['id'],
+            'sent_at'     => (string) $r['sent_at'],
+            'match_count' => (int) $r['match_count'],
+            'items'       => is_array($items) ? $items : [],
+        ];
+    }
+
+    public static function displayFields(array $m): array
     {
         $hrs = (int) max(0, round((float)$m['hours_left']));
         $comp = null;
@@ -327,7 +353,7 @@ final class DealAlerts
             if (!Kit::enabled($cfg)) {
                 return;
             }
-            [$ok, $msg] = Kit::broadcast($cfg, $matches);
+            [$ok, $msg] = Kit::broadcast($cfg, array_map([self::class, 'displayFields'], $matches));
             \set_setting('kit_last_error', $ok ? '' : date('M j, g:ia') . ' — ' . $msg);
             if ($ok) {
                 \set_setting('kit_last_sent', date('Y-m-d H:i:s'));
@@ -366,16 +392,27 @@ final class DealAlerts
     /** Rich HTML digest — inline styles and table layout for email clients. */
     public static function emailHtml(array $matches): string
     {
-        $n    = count($matches);
+        return self::emailHtmlFromDisplay(array_map([self::class, 'displayFields'], $matches));
+    }
+
+    /**
+     * The renderer, over already-flattened display rows. alert_emails stores
+     * exactly these, so re-sending a logged alert reproduces the mail that
+     * went out byte for byte instead of re-reading today's eBay prices.
+     *
+     * @param array<int,array<string,mixed>> $display
+     */
+    public static function emailHtmlFromDisplay(array $display): string
+    {
+        $n    = count($display);
         $font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
         $intro = $n === 1
             ? '1 auction matched your alert triggers.'
             : "{$n} auctions matched your alert triggers, best value first.";
-        $preheader = \e($intro . ($matches ? ' Top match: ' . (string)($matches[0]['ai_card'] ?: $matches[0]['title']) : ''));
+        $preheader = \e($intro . ($display ? ' Top match: ' . (string)($display[0]['card'] ?? '') : ''));
 
         $rows = '';
-        foreach ($matches as $m) {
-            $d = self::displayFields($m);
+        foreach ($display as $d) {
             $compLine = '';
             if ($d['comp']) {
                 $compLine = $d['comp']['under'] > 0
