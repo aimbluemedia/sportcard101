@@ -118,6 +118,7 @@ layout_header('Deal Alerts', $AH_AREA);
                     <input type="hidden" name="action" value="send_kit">
                     <input type="hidden" name="id" value="<?= (int) $em['id'] ?>">
                     <button class="btn btn-sm" type="submit"<?= $AH_KIT_ON ? '' : ' disabled' ?>>📣 Send to Kit</button>
+                    <a class="btn btn-sm" href="/superadmin/broadcast.php?id=<?= (int) $em['id'] ?>">👁 Preview broadcast</a>
                     <span class="ah-kit-note">
                         <?php if (!$AH_KIT_ON): ?>
                             No Kit API key found. Add one in <a href="/superadmin/settings.php">Settings</a>,

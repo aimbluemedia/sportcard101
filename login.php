@@ -6,7 +6,13 @@ require __DIR__ . '/src/layout.php';
 
 use SportCard101\Auth;
 
+// Same-site paths only. str_starts_with('/') alone would accept "//evil.com",
+// which browsers resolve as a protocol-relative URL and follow off-site -- and
+// this parameter now travels in mass email, where a swapped value is phishing.
 $next = isset($_GET['next']) ? (string)$_GET['next'] : '/member/';
+$next = (str_starts_with($next, '/') && !str_starts_with($next, '//') && !str_starts_with($next, '/\\'))
+    ? $next
+    : '/member/';
 if (Auth::check()) {
     redirect(Auth::isAdmin() ? '/superadmin/' : '/member/');
 }
@@ -22,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('/superadmin/');
         }
         // Only allow same-site relative redirects.
-        redirect(str_starts_with($next, '/') ? $next : '/member/');
+        redirect($next);   // already validated as a same-site path above
     }
     if (Auth::$lastFailure === 'unverified') {
         // Markup, so it carries the link. Nothing here comes from the request.
