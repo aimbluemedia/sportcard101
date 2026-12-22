@@ -400,7 +400,7 @@ final class ErrorCards
                     ? '<p style="margin:10px 0 0;font-size:12px;line-height:1.5;color:#86868b;' . $font . '">'
                       . '<strong style="color:#1d1d1f">Check:</strong> ' . \e((string)$e['what_to_look_for']) . '</p>'
                     : '')
-                . '<p style="margin:14px 0 0"><a href="' . \e(\epn_link((string)$l['item_url'])) . '" '
+                . '<p style="margin:14px 0 0"><a href="' . \e(\ebay_plain_link((string)$l['item_url'])) . '" '
                 . 'style="display:inline-block;background:#0071e3;color:#ffffff;font-size:13px;font-weight:600;line-height:1;'
                 . 'padding:10px 20px;border-radius:980px;text-decoration:none;' . $font . '">View on eBay</a>'
                 . ' &nbsp; <a href="https://sportcard101.com/errors.php?card=' . \e((string)$e['slug']) . '" '
@@ -441,7 +441,7 @@ final class ErrorCards
             if (trim((string)($e['what_to_look_for'] ?? '')) !== '') {
                 $lines[] = "  Check: {$e['what_to_look_for']}";
             }
-            $lines[] = '  View on eBay: ' . \epn_link((string)$l['item_url']);
+            $lines[] = '  View on eBay: ' . \ebay_plain_link((string)$l['item_url']);
             $lines[] = '  Guide: https://sportcard101.com/errors.php?card=' . $e['slug'];
             $lines[] = '';
         }

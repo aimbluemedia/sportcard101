@@ -158,7 +158,7 @@ layout_header('Deal Alerts', $AH_AREA);
                                 <p class="ah-trig">Matched: <?= e((string) $it['trig']) ?></p>
                             <?php endif; ?>
                             <?php if (!empty($it['url'])): ?>
-                                <a class="btn btn-primary btn-sm" href="<?= e((string) $it['url']) ?>" target="_blank" rel="noopener">View on eBay →</a>
+                                <a class="btn btn-primary btn-sm" href="<?= e(epn_link((string) $it['url'])) ?>" target="_blank" rel="noopener">View on eBay →</a>
                             <?php endif; ?>
                         </article>
                     <?php endforeach; ?>

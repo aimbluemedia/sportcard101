@@ -554,7 +554,7 @@ final class Playbook
                 . number_format((float)$t['max_bid'], 2)
                 . ' <span style="font-weight:400;color:#1d7d46">(nets ~$' . number_format((float)$t['est_net'], 2) . ')</span></p>'
                 . '<p style="margin:8px 0 0;font-size:12px;line-height:1.5;color:#86868b;' . $font . '">' . \e((string)$t['reason']) . '</p>'
-                . '<p style="margin:14px 0 0"><a href="' . \e(\epn_link((string)$t['item_url'])) . '" '
+                . '<p style="margin:14px 0 0"><a href="' . \e(\ebay_plain_link((string)$t['item_url'])) . '" '
                 . 'style="display:inline-block;background:#0071e3;color:#ffffff;font-size:13px;font-weight:600;line-height:1;'
                 . 'padding:10px 20px;border-radius:980px;text-decoration:none;' . $font . '">View on eBay</a>'
                 . ' &nbsp; <a href="' . \e(\ebay_sold_link((string)$t['card'])) . '" '
@@ -578,7 +578,7 @@ final class Playbook
                 . ' &middot; <span style="font-weight:700;color:#b8860b">est. value $' . number_format((float)$t['est_resale'], 2) . '</span></p>'
                 . '<p style="margin:4px 0 0;font-size:12px;line-height:1.5;color:#86868b;' . $font . '">' . \e((string)$t['reason']) . '</p>'
                 . '<p style="margin:8px 0 0;font-size:12px;' . $font . '">'
-                . '<a href="' . \e(\epn_link((string)$t['item_url'])) . '" style="color:#0071e3;text-decoration:none;font-weight:600">View on eBay</a>'
+                . '<a href="' . \e(\ebay_plain_link((string)$t['item_url'])) . '" style="color:#0071e3;text-decoration:none;font-weight:600">View on eBay</a>'
                 . ' &nbsp;&middot;&nbsp; <a href="' . \e(\ebay_sold_link((string)$t['card'])) . '" style="color:#0071e3;text-decoration:none">recent sold prices &rsaquo;</a></p>';
         }
         if ($gemHtml !== '') {
@@ -591,7 +591,7 @@ final class Playbook
         $watchHtml = '';
         foreach (array_slice($watch, 0, 5) as $t) {
             $watchHtml .= '<p style="margin:8px 0 0;font-size:12px;line-height:1.5;color:#6e6e73;' . $font . '">&bull; '
-                . '<a href="' . \e(\epn_link((string)$t['item_url'])) . '" style="color:#0071e3;text-decoration:none;font-weight:600">'
+                . '<a href="' . \e(\ebay_plain_link((string)$t['item_url'])) . '" style="color:#0071e3;text-decoration:none;font-weight:600">'
                 . \e((string)$t['card']) . '</a> — ' . \e((string)$t['reason']) . '</p>';
         }
         if ($watchHtml !== '') {
@@ -659,7 +659,7 @@ final class Playbook
                 . " · {$t['bid_count']} bids · MAX BID $" . number_format((float)$t['max_bid'], 2)
                 . ' (nets ~$' . number_format((float)$t['est_net'], 2) . ')';
             $lines[] = "  {$t['reason']}";
-            $lines[] = '  View on eBay: ' . \epn_link((string)$t['item_url']);
+            $lines[] = '  View on eBay: ' . \ebay_plain_link((string)$t['item_url']);
             $lines[] = '';
         }
         $watchAll = array_filter($plan['targets'], fn ($t) => $t['kind'] === 'WATCH');
