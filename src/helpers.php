@@ -192,6 +192,36 @@ function kit_config(?array $fileCfg = null): array
  * search URL — no API call required (this is EPN's standard link format).
  * Returns the URL unchanged if no Campaign ID is set or it's already tracked.
  */
+/**
+ * Strip eBay Partner Network tracking from a URL.
+ *
+ * ePN's terms do not allow affiliate links in email, so every e-mail renderer
+ * runs its links through this. Web pages keep using epn_link() -- the members
+ * area is exactly where the affiliate links belong.
+ *
+ * Defensive on purpose: alert payloads recorded before this change already
+ * hold affiliate-wrapped URLs, so stripping at render time fixes the history
+ * as well as anything new.
+ */
+function ebay_plain_link(string $url): string
+{
+    $url = trim($url);
+    if ($url === '' || !str_contains($url, 'ebay.')) {
+        return $url;
+    }
+    $parts = parse_url($url);
+    if ($parts === false || empty($parts['query'])) {
+        return $url;
+    }
+    parse_str($parts['query'], $q);
+    foreach (['mkcid', 'mkrid', 'siteid', 'campid', 'toolid', 'mkevt', 'customid', 'customId'] as $k) {
+        unset($q[$k]);
+    }
+    $base = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '') . ($parts['path'] ?? '');
+    $qs   = http_build_query($q);
+    return $base . ($qs !== '' ? '?' . $qs : '') . (isset($parts['fragment']) ? '#' . $parts['fragment'] : '');
+}
+
 function epn_link(string $url): string
 {
     $url = trim($url);

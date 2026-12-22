@@ -334,7 +334,10 @@ final class DealAlerts
             'price' => '$' . number_format((float)$m['price'], 2),
             'bids'  => (int) $m['bid_count'],
             'ends'  => $hrs >= 48 ? '~' . (int) round($hrs / 24) . ' days' : "~{$hrs}h",
-            'url'   => \function_exists('epn_link') ? \epn_link((string)$m['item_url']) : (string)$m['item_url'],
+            // Stored PLAIN. The alert email must not carry affiliate tracking
+            // (ePN forbids it), and the web pages wrap it with epn_link()
+            // themselves, which is where the affiliate links belong.
+            'url'   => (string) $m['item_url'],
             'comp'  => $comp,
             'trig'  => implode(', ', $m['triggers']),
         ];
@@ -382,7 +385,7 @@ final class DealAlerts
                     : "  Comp median {$d['comp']['median']} ({$d['comp']['count']} sales)";
             }
             $lines[] = "  Matched: {$d['trig']}";
-            $lines[] = "  View on eBay: {$d['url']}";
+            $lines[] = '  View on eBay: ' . \ebay_plain_link((string) $d['url']);
             $lines[] = "";
         }
         $lines[] = "— SportCard101 deal agent";
@@ -446,7 +449,8 @@ final class DealAlerts
                 . ' &middot; ends in ' . \e($d['ends']) . '</p>'
                 . $compLine
                 . '<p style="margin:8px 0 0;font-size:12px;line-height:1.4;color:#86868b;' . $font . '">Matched: ' . \e($d['trig']) . '</p>'
-                . '<p style="margin:16px 0 0"><a href="' . \e($gated ? $gateUrl : (string) $d['url']) . '" '
+                . '<p style="margin:16px 0 0"><a href="'
+                . \e($gated ? $gateUrl : \ebay_plain_link((string) $d['url'])) . '" '
                 . 'style="display:inline-block;background:#0071e3;color:#ffffff;font-size:13px;font-weight:600;line-height:1;'
                 . 'padding:10px 20px;border-radius:980px;text-decoration:none;' . $font . '">'
                 . ($gated ? 'Log in to view' : 'View on eBay') . '</a></p>'

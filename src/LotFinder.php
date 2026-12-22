@@ -257,7 +257,7 @@ final class LotFinder
                 ? '$' . number_format((float)$l['ai_est_low'], 0) . '–$' . number_format((float)$l['ai_est_high'], 0)
                 : null,
             'reason'   => (string) ($l['ai_reason'] ?? ''),
-            'url'      => \epn_link((string)$l['item_url']),
+            'url'      => \ebay_plain_link((string)$l['item_url']),
         ];
     }
 
