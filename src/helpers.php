@@ -156,16 +156,24 @@ function ai_config(array $fileCfg): array
  * Settings page and falling back to config.php. With no API key anywhere the
  * integration stays off and deal alerts behave exactly as before.
  */
-function kit_config(array $fileCfg = []): array
+function kit_config(?array $fileCfg = null): array
 {
+    // No argument means the cron path (DealAlerts), which has no $config in
+    // scope. Fall back to the global so a key set ONLY in config.php still
+    // works there -- otherwise the file route would silently do nothing.
+    if ($fileCfg === null) {
+        global $config;
+        $fileCfg = (array) ($config['kit'] ?? []);
+    }
+
     return [
-        'enabled'            => (string) setting('kit_enabled', '0') === '1',
+        'enabled'            => (string) setting('kit_enabled', !empty($fileCfg['enabled']) ? '1' : '0') === '1',
         'api_key'            => setting('kit_api_key', (string)($fileCfg['api_key'] ?? '')),
         'endpoint'           => setting('kit_endpoint', (string)($fileCfg['endpoint'] ?? '')),
-        'subject'            => (string) setting('kit_subject', ''),
-        'tag_id'             => (int) (setting('kit_tag_id', '0') ?: 0),
-        'template_id'        => (int) (setting('kit_template_id', '0') ?: 0),
-        'from_email'         => (string) setting('kit_from_email', ''),
+        'subject'            => (string) setting('kit_subject', (string)($fileCfg['subject'] ?? '')),
+        'tag_id'             => (int) (setting('kit_tag_id', (string)($fileCfg['tag_id'] ?? '0')) ?: 0),
+        'template_id'        => (int) (setting('kit_template_id', (string)($fileCfg['template_id'] ?? '0')) ?: 0),
+        'from_email'         => (string) setting('kit_from_email', (string)($fileCfg['from_email'] ?? '')),
         'public'             => (string) setting('kit_public', '0') === '1',
         'append_unsubscribe' => (string) setting('kit_append_unsubscribe', '1') === '1',
         // 0 = leave it as a draft for a human to send. Anything above 0

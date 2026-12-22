@@ -53,12 +53,21 @@ return [
     ],
 
     // --- Kit / ConvertKit (optional) — deal alerts as list broadcasts ---
-    // V4 API key from Kit -> Settings -> Developer. Everything here can also be
-    // set in Superadmin -> Settings, which WINS over this file.
-    // Broadcasts are created as DRAFTS; nothing mails your list until you send
-    // it in Kit, or set kit_send_after_minutes above 0 in Settings.
+    // V4 API key from Kit -> Settings -> Developer -> API Key.
+    //
+    // Every deal alert that emails you also creates a broadcast in Kit.
+    // Broadcasts are created as DRAFTS: nothing reaches your list until you
+    // open Kit and hit send. The only way to change that is the
+    // "Auto-send after (minutes)" field in Superadmin -> Settings.
+    //
+    // Anything set in Superadmin -> Settings WINS over this file, so leave
+    // those fields blank there if you want to manage Kit from here.
     'kit' => [
-        'api_key' => getenv('KIT_API_KEY') ?: '',
+        'enabled'  => (bool)(getenv('KIT_ENABLED') ?: false),
+        'api_key'  => getenv('KIT_API_KEY') ?: '',
+        // Optional. Blank means sensible defaults.
+        'subject'  => getenv('KIT_SUBJECT') ?: '',   // {count} {deals} {date}
+        'tag_id'   => (int)(getenv('KIT_TAG_ID') ?: 0),   // 0 = whole list
     ],
 
     // --- Email notifications (optional) ---
