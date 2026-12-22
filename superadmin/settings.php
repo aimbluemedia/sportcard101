@@ -5,6 +5,7 @@ require __DIR__ . '/../src/bootstrap.php';
 require __DIR__ . '/../src/layout.php';
 
 use SportCard101\AiAnalyst;
+use SportCard101\Kit;
 use SportCard101\Auth;
 use SportCard101\EbayClient;
 
@@ -49,10 +50,27 @@ $aiFields = [
     'ai_max_per_scan' => ['Max listings per scan', 'Cost control: how many deal candidates get sent to Claude on each 30-minute scan.'],
 ];
 
-$allFields = $siteFields + $epnFields + $devFields + $aiFields;
-$secretKeys = ['ebay_auth_token', 'ebay_cert_id', 'ai_api_key'];
+// Kit (ConvertKit) — turns each deal alert into a broadcast on your list.
+$kitFields = [
+    'kit_enabled'            => ['Send alerts to Kit', '1 = on, 0 = off. When on, every deal alert that emails you also creates a broadcast in Kit.'],
+    'kit_api_key'            => ['Kit API Key', 'Kit -> Settings -> Developer -> V4 API Key. Secret - leave blank to keep the saved value.', 'secret'],
+    'kit_subject'            => ['Broadcast subject', 'Placeholders: {count}, {deals}, {date}. Blank uses "{count} new card {deals} worth a look".'],
+    'kit_tag_id'             => ['Send to tag ID', 'Numeric Kit tag id to target. 0 or blank = your whole list.'],
+    'kit_template_id'        => ['Email template ID', 'Optional numeric Kit template id. Blank uses your account default.'],
+    'kit_from_email'         => ['From address', 'Optional. Blank uses your Kit account sending address.'],
+    'kit_public'             => ['Publish to Creator Profile', '1 = also show the broadcast in your public newsletter feed. 0 = keep it private.'],
+    'kit_append_unsubscribe' => ['Append unsubscribe footer', '1 = add an unsubscribe link to the body. Kit will not send a broadcast without one. Set 0 only if your Kit template already adds it.'],
+    'kit_send_after_minutes' => ['Auto-send after (minutes)', 'WARNING: 0 leaves each broadcast as a DRAFT for you to review and send. Any number above 0 schedules it and WILL email your list automatically.'],
+];
+
+$allFields = $siteFields + $epnFields + $devFields + $aiFields + $kitFields;
+$secretKeys = ['ebay_auth_token', 'ebay_cert_id', 'ai_api_key', 'kit_api_key'];
 
 $defaults = [
+    'kit_enabled'            => '0',
+    'kit_public'             => '0',
+    'kit_append_unsubscribe' => '1',
+    'kit_send_after_minutes' => '0',
     'ebay_marketplace' => 'EBAY_US',
     'ebay_endpoint'    => 'https://api.ebay.com',
     'ebay_cache_hours' => '12',
@@ -64,6 +82,11 @@ $defaults = [
 if (isset($_GET['test']) && $_GET['test'] === 'ebay') {
     [$ok, $msg] = (new EbayClient(ebay_config($config['ebay'])))->testConnection();
     flash($ok ? 'success' : 'error', 'eBay: ' . $msg);
+    redirect('/superadmin/settings.php');
+}
+if (isset($_GET['test']) && $_GET['test'] === 'kit') {
+    [$ok, $msg] = Kit::testConnection(kit_config($config['kit'] ?? []));
+    flash($ok ? 'success' : 'error', 'Kit: ' . $msg);
     redirect('/superadmin/settings.php');
 }
 if (isset($_GET['test']) && $_GET['test'] === 'ai') {
@@ -303,10 +326,59 @@ if ($cronLastRun) {
     <?php endforeach; ?>
     <p class="field-help">Without a key the app still runs — it falls back to deterministic heuristics, and AI-only features (error explanations, playbook narrative, lot valuation) stay quiet rather than guessing.</p>
 
+    <hr style="margin:26px 0 8px">
+    <?php
+        $kitCfg   = kit_config($config['kit'] ?? []);
+        $kitLive  = $kitCfg['api_key'] !== '';
+        $kitOn    = $kitCfg['enabled'] && $kitLive;
+        $kitAuto  = $kitCfg['send_after_minutes'] > 0;
+        $kitErr   = (string) setting('kit_last_error', '');
+        $kitWhen  = (string) setting('kit_last_sent', '');
+    ?>
+    <h2>📣 Kit broadcasts <small style="color:var(--muted);font-weight:400">— push each deal alert to your mailing list</small></h2>
+    <p class="sub">
+        V4 API key from <a href="https://app.kit.com/account_settings/developer_settings" target="_blank" rel="noopener">Kit → Settings → Developer</a>.
+        When this is on, every deal alert that emails you also creates a broadcast in Kit.
+        Status: <strong style="color:<?= $kitOn ? '#3aa66a' : '#e0a935' ?>"><?= $kitOn ? 'on' : ($kitLive ? 'key saved, switched off' : 'no API key') ?></strong>.
+    </p>
+
+    <?php if ($kitAuto): ?>
+        <div class="flash flash-error" style="margin:12px 0">
+            <strong>Auto-send is ON.</strong> Each alert will be scheduled
+            <?= (int) $kitCfg['send_after_minutes'] ?> minutes out and <strong>emailed to your list without review</strong>.
+            The scanner runs every 30 minutes, so this can mail your list many times a day.
+            Set “Auto-send after (minutes)” back to 0 to go back to drafts.
+        </div>
+    <?php else: ?>
+        <p class="field-help">Broadcasts are created as <strong>drafts</strong>. Nothing reaches your list until you open Kit and hit send.</p>
+    <?php endif; ?>
+
+    <?php if ($kitErr !== ''): ?>
+        <div class="flash flash-error" style="margin:12px 0"><strong>Last Kit error:</strong> <?= e($kitErr) ?></div>
+    <?php elseif ($kitWhen !== ''): ?>
+        <p class="field-help">Last broadcast created: <?= e(date('M j, Y g:ia', strtotime($kitWhen))) ?>.</p>
+    <?php endif; ?>
+
+    <?php foreach ($kitFields as $key => $def):
+        [$label, $help] = [$def[0], $def[1] ?? ''];
+        $isSecret = in_array($key, $secretKeys, true);
+        $set = (string) setting($key, '') !== '';
+        $val = setting($key, $defaults[$key] ?? '');
+    ?>
+        <label><?= e($label) ?></label>
+        <?php if ($isSecret): ?>
+            <input name="<?= e($key) ?>" type="password" autocomplete="off" value="" placeholder="<?= $set ? '•••••••• (saved — leave blank to keep)' : 'paste value' ?>">
+        <?php else: ?>
+            <input name="<?= e($key) ?>" value="<?= e((string)$val) ?>">
+        <?php endif; ?>
+        <p class="field-help"><?= e($help) ?></p>
+    <?php endforeach; ?>
+
     <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn btn-primary" type="submit">Save settings</button>
         <a class="btn" href="/superadmin/settings.php?test=ebay">⚡ Test eBay connection</a>
         <a class="btn" href="/superadmin/settings.php?test=ai">🤖 Test Claude connection</a>
+        <a class="btn" href="/superadmin/settings.php?test=kit">📣 Test Kit connection</a>
     </div>
 </form>
 <?php

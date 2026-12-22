@@ -52,6 +52,15 @@ return [
         'max_per_scan' => (int)(getenv('AI_MAX_PER_SCAN') ?: 15),
     ],
 
+    // --- Kit / ConvertKit (optional) — deal alerts as list broadcasts ---
+    // V4 API key from Kit -> Settings -> Developer. Everything here can also be
+    // set in Superadmin -> Settings, which WINS over this file.
+    // Broadcasts are created as DRAFTS; nothing mails your list until you send
+    // it in Kit, or set kit_send_after_minutes above 0 in Settings.
+    'kit' => [
+        'api_key' => getenv('KIT_API_KEY') ?: '',
+    ],
+
     // --- Email notifications (optional) ---
     // Uses PHP's mail() by default. For Gmail/SMTP, configure your server's
     // sendmail or set up an SMTP relay. Leave 'to' blank to disable email.

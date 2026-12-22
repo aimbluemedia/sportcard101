@@ -152,6 +152,29 @@ function ai_config(array $fileCfg): array
 }
 
 /**
+ * Build the Kit (ConvertKit) config, preferring values saved in the admin
+ * Settings page and falling back to config.php. With no API key anywhere the
+ * integration stays off and deal alerts behave exactly as before.
+ */
+function kit_config(array $fileCfg = []): array
+{
+    return [
+        'enabled'            => (string) setting('kit_enabled', '0') === '1',
+        'api_key'            => setting('kit_api_key', (string)($fileCfg['api_key'] ?? '')),
+        'endpoint'           => setting('kit_endpoint', (string)($fileCfg['endpoint'] ?? '')),
+        'subject'            => (string) setting('kit_subject', ''),
+        'tag_id'             => (int) (setting('kit_tag_id', '0') ?: 0),
+        'template_id'        => (int) (setting('kit_template_id', '0') ?: 0),
+        'from_email'         => (string) setting('kit_from_email', ''),
+        'public'             => (string) setting('kit_public', '0') === '1',
+        'append_unsubscribe' => (string) setting('kit_append_unsubscribe', '1') === '1',
+        // 0 = leave it as a draft for a human to send. Anything above 0
+        // schedules the broadcast that many minutes out, which DOES mail the list.
+        'send_after_minutes' => max(0, (int) (setting('kit_send_after_minutes', '0') ?: 0)),
+    ];
+}
+
+/**
  * Wrap an eBay URL with eBay Partner Network affiliate tracking, using the
  * Campaign ID / Custom ID saved in admin Settings. Works for any eBay item or
  * search URL — no API call required (this is EPN's standard link format).

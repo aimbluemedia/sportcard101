@@ -48,6 +48,12 @@ final class DealAlerts
         // so the page can never show an alert nobody received.
         self::record($pdo, $matches);
 
+        // Push the same picks to Kit as a broadcast. Deliberately last and
+        // deliberately swallowed: the alert email has already gone out, so a
+        // Kit outage must not stop these auctions being marked notified —
+        // that would re-send the same email every 30 minutes.
+        self::toKit($matches);
+
         $mark = $pdo->prepare('UPDATE listings SET notified = 1 WHERE id = ?');
         foreach ($matches as $m) {
             $mark->execute([(int)$m['id']]);
@@ -306,6 +312,33 @@ final class DealAlerts
             'comp'  => $comp,
             'trig'  => implode(', ', $m['triggers']),
         ];
+    }
+
+    /**
+     * Hand the alert to Kit, recording the outcome where Settings can show it.
+     * Never throws: the caller is past the point of no return.
+     *
+     * @param array<int,array<string,mixed>> $matches
+     */
+    private static function toKit(array $matches): void
+    {
+        try {
+            $cfg = \kit_config();
+            if (!Kit::enabled($cfg)) {
+                return;
+            }
+            [$ok, $msg] = Kit::broadcast($cfg, $matches);
+            \set_setting('kit_last_error', $ok ? '' : date('M j, g:ia') . ' — ' . $msg);
+            if ($ok) {
+                \set_setting('kit_last_sent', date('Y-m-d H:i:s'));
+            }
+        } catch (\Throwable $e) {
+            try {
+                \set_setting('kit_last_error', date('M j, g:ia') . ' — ' . $e->getMessage());
+            } catch (\Throwable $ignored) {
+                // Nothing left to do; the alert email already went out.
+            }
+        }
     }
 
     /** Plain-text fallback shown by clients that don't render HTML. */
