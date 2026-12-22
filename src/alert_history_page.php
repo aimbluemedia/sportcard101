@@ -21,7 +21,11 @@ use SportCard101\DealAlerts;
 $AH_AREA = $AH_AREA ?? 'member';
 $AH_PRO  = (bool) ($AH_PRO ?? false);
 $AH_KIT  = (bool) ($AH_KIT ?? false);   // admin-only manual "Send to Kit"
-$AH_KIT_ON = $AH_KIT && \SportCard101\Kit::enabled(\kit_config($config['kit'] ?? []));
+$AH_KIT_CFG = $AH_KIT ? \kit_config($config['kit'] ?? []) : [];
+// The button needs a KEY, not the automatic switch -- testing the key is what
+// you do before turning the automatic push on.
+$AH_KIT_ON  = $AH_KIT && \SportCard101\Kit::hasKey($AH_KIT_CFG);
+$AH_KIT_AUTO = $AH_KIT_ON && \SportCard101\Kit::enabled($AH_KIT_CFG);
 
 // Free members get the newest email only, trimmed to its first few auctions.
 const AH_FREE_EMAILS = 1;
@@ -115,9 +119,15 @@ layout_header('Deal Alerts', $AH_AREA);
                     <input type="hidden" name="id" value="<?= (int) $em['id'] ?>">
                     <button class="btn btn-sm" type="submit"<?= $AH_KIT_ON ? '' : ' disabled' ?>>📣 Send to Kit</button>
                     <span class="ah-kit-note">
-                        <?= $AH_KIT_ON
-                            ? 'Creates a draft broadcast. Nothing is emailed to your list.'
-                            : 'Add your Kit API key in Settings to enable this.' ?>
+                        <?php if (!$AH_KIT_ON): ?>
+                            No Kit API key found. Add one in <a href="/superadmin/settings.php">Settings</a>,
+                            or as <code>'api_key'</code> in the <code>'kit'</code> block of config.php.
+                        <?php elseif (!$AH_KIT_AUTO): ?>
+                            Creates a draft broadcast. Nothing is emailed to your list.
+                            <em>Automatic sending is off — set “Send alerts to Kit” to 1 in Settings to push every alert.</em>
+                        <?php else: ?>
+                            Creates a draft broadcast. Nothing is emailed to your list.
+                        <?php endif; ?>
                     </span>
                 </form>
             <?php endif; ?>

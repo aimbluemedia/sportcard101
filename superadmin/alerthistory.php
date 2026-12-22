@@ -22,8 +22,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send_
     // Forcing this to 0 makes Kit file the broadcast as a draft every time.
     $cfg['send_after_minutes'] = 0;
 
-    if (!Kit::enabled($cfg)) {
-        flash('error', 'Kit is switched off or has no API key — set it up in Settings first.');
+    if (!Kit::hasKey($cfg)) {
+        flash('error', 'No Kit API key found. Add one in Settings, or as \'api_key\' in the \'kit\' block of config.php.');
     } else {
         $row = DealAlerts::emailById($pdo, (int) ($_POST['id'] ?? 0));
         if (!$row || !$row['items']) {
