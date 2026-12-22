@@ -396,14 +396,29 @@ final class DealAlerts
     }
 
     /**
+     * Where a gated "Login to View" button sends people: the member login,
+     * which bounces them to the member Deal Alerts page once they are in.
+     */
+    public static function gateUrl(): string
+    {
+        $base = rtrim((string) \setting('site_url', 'https://sportcard101.com'), '/');
+        return $base . '/login.php?next=' . rawurlencode('/member/alerts.php');
+    }
+
+    /**
      * The renderer, over already-flattened display rows. alert_emails stores
      * exactly these, so re-sending a logged alert reproduces the mail that
      * went out byte for byte instead of re-reading today's eBay prices.
      *
      * @param array<int,array<string,mixed>> $display
      */
-    public static function emailHtmlFromDisplay(array $display): string
+    public static function emailHtmlFromDisplay(array $display, bool $gated = false): string
     {
+        // Gated = the list broadcast. Same cards, same figures, but the eBay
+        // link is replaced by a login that lands on the member alerts page.
+        // The eBay URLs are never put in the HTML at all, so forwarding the
+        // email does not leak them.
+        $gateUrl = $gated ? self::gateUrl() : '';
         $n    = count($display);
         $font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
         $intro = $n === 1
@@ -431,9 +446,10 @@ final class DealAlerts
                 . ' &middot; ends in ' . \e($d['ends']) . '</p>'
                 . $compLine
                 . '<p style="margin:8px 0 0;font-size:12px;line-height:1.4;color:#86868b;' . $font . '">Matched: ' . \e($d['trig']) . '</p>'
-                . '<p style="margin:16px 0 0"><a href="' . \e($d['url']) . '" '
+                . '<p style="margin:16px 0 0"><a href="' . \e($gated ? $gateUrl : (string) $d['url']) . '" '
                 . 'style="display:inline-block;background:#0071e3;color:#ffffff;font-size:13px;font-weight:600;line-height:1;'
-                . 'padding:10px 20px;border-radius:980px;text-decoration:none;' . $font . '">View on eBay</a></p>'
+                . 'padding:10px 20px;border-radius:980px;text-decoration:none;' . $font . '">'
+                . ($gated ? 'Log in to view' : 'View on eBay') . '</a></p>'
                 . '</td></tr>';
         }
 
@@ -449,6 +465,10 @@ final class DealAlerts
             . '</td></tr>'
             . '<tr><td style="padding:14px 28px 22px">'
             . '<p style="margin:0;font-size:14px;line-height:1.5;color:#1d1d1f;' . $font . '">' . \e($intro) . '</p>'
+            . ($gated
+                ? '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:#6e6e73;' . $font . '">'
+                  . 'Log in to see the live auctions behind these picks.</p>'
+                : '')
             . '</td></tr>'
             . $rows
             . '</table>'

@@ -220,7 +220,7 @@ final class Kit
      */
     private static function content(array $cfg, array $display): string
     {
-        $html = DealAlerts::emailHtmlFromDisplay($display);
+        $html = DealAlerts::emailHtmlFromDisplay($display, (bool) ($cfg['gate_links'] ?? true));
 
         // Kit refuses to SEND a broadcast whose body has no unsubscribe link.
         // A Classic template adds one itself; a Starting point template does

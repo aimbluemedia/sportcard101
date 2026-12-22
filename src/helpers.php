@@ -175,6 +175,10 @@ function kit_config(?array $fileCfg = null): array
         'template_id'        => (int) (setting('kit_template_id', (string)($fileCfg['template_id'] ?? '0')) ?: 0),
         'from_email'         => (string) setting('kit_from_email', (string)($fileCfg['from_email'] ?? '')),
         'public'             => (string) setting('kit_public', '0') === '1',
+        // Broadcasts go to the whole list, so eBay links are replaced with a
+        // login by default. The members' own alert page always keeps the real
+        // links -- this only affects what Kit sends out.
+        'gate_links'         => (string) setting('kit_gate_links', '1') === '1',
         'append_unsubscribe' => (string) setting('kit_append_unsubscribe', '1') === '1',
         // 0 = leave it as a draft for a human to send. Anything above 0
         // schedules the broadcast that many minutes out, which DOES mail the list.
