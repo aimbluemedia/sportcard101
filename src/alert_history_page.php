@@ -20,6 +20,8 @@ use SportCard101\DealAlerts;
 /** @var PDO $pdo */
 $AH_AREA = $AH_AREA ?? 'member';
 $AH_PRO  = (bool) ($AH_PRO ?? false);
+$AH_KIT  = (bool) ($AH_KIT ?? false);   // admin-only manual "Send to Kit"
+$AH_KIT_ON = $AH_KIT && \SportCard101\Kit::enabled(\kit_config($config['kit'] ?? []));
 
 // Free members get the newest email only, trimmed to its first few auctions.
 const AH_FREE_EMAILS = 1;
@@ -105,6 +107,20 @@ layout_header('Deal Alerts', $AH_AREA);
                 <span class="ah-time"><?= e(date('g:ia', $em['ts'])) ?></span>
                 <span class="ah-count"><?= (int) $em['match_count'] ?> auction<?= (int) $em['match_count'] === 1 ? '' : 's' ?> matched your alert triggers, best value first.</span>
             </summary>
+
+            <?php if ($AH_KIT && $em['items']): ?>
+                <form method="post" class="ah-kit">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="send_kit">
+                    <input type="hidden" name="id" value="<?= (int) $em['id'] ?>">
+                    <button class="btn btn-sm" type="submit"<?= $AH_KIT_ON ? '' : ' disabled' ?>>📣 Send to Kit</button>
+                    <span class="ah-kit-note">
+                        <?= $AH_KIT_ON
+                            ? 'Creates a draft broadcast. Nothing is emailed to your list.'
+                            : 'Add your Kit API key in Settings to enable this.' ?>
+                    </span>
+                </form>
+            <?php endif; ?>
 
             <?php if (!$em['items']): ?>
                 <div class="empty">This alert's detail wasn't recorded.</div>

@@ -389,3 +389,9 @@ hr { border: none; border-top: 1px solid var(--border); }
     position: absolute !important; left: -9999px !important; top: auto !important;
     width: 1px !important; height: 1px !important; overflow: hidden !important;
 }
+
+/* Manual "Send to Kit" on the admin alert history */
+.ah-kit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:12px 16px;border-top:1px solid var(--line,#23304a)}
+.ah-kit button[disabled]{opacity:.5;cursor:not-allowed}
+.ah-kit-note{font-size:12px;color:var(--muted,#8b9ab3)}
