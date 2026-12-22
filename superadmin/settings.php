@@ -359,11 +359,24 @@ if ($cronLastRun) {
         <p class="field-help">Last broadcast created: <?= e(date('M j, Y g:ia', strtotime($kitWhen))) ?>.</p>
     <?php endif; ?>
 
+    <?php
+        // Render what is ACTUALLY in force, not just what the settings table
+        // holds: a value may be coming from config.php. Saving the form writes
+        // every field, so showing the raw row here would silently overwrite a
+        // config.php value with a blank the moment anyone hits Save.
+        $kitEffective = [
+            'kit_enabled'     => $kitCfg['enabled'] ? '1' : '0',
+            'kit_subject'     => $kitCfg['subject'],
+            'kit_tag_id'      => (string) $kitCfg['tag_id'],
+            'kit_template_id' => (string) $kitCfg['template_id'],
+            'kit_from_email'  => $kitCfg['from_email'],
+        ];
+    ?>
     <?php foreach ($kitFields as $key => $def):
         [$label, $help] = [$def[0], $def[1] ?? ''];
         $isSecret = in_array($key, $secretKeys, true);
-        $set = (string) setting($key, '') !== '';
-        $val = setting($key, $defaults[$key] ?? '');
+        $set = (string) setting($key, '') !== '' || ($key === 'kit_api_key' && $kitCfg['api_key'] !== '');
+        $val = $kitEffective[$key] ?? setting($key, $defaults[$key] ?? '');
     ?>
         <label><?= e($label) ?></label>
         <?php if ($isSecret): ?>
