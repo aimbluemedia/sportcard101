@@ -28,9 +28,20 @@ final class Kit
     /** Last transport/API error, for the Alerts page. */
     public static string $lastError = '';
 
+    /** Is the AUTOMATIC push on? Needs both the switch and a key. */
     public static function enabled(array $cfg): bool
     {
-        return ($cfg['enabled'] ?? false) && trim((string) ($cfg['api_key'] ?? '')) !== '';
+        return ($cfg['enabled'] ?? false) && self::hasKey($cfg);
+    }
+
+    /**
+     * Is there a key to talk to Kit with? The manual test button uses this
+     * rather than enabled(), because verifying the key is exactly what you
+     * do BEFORE switching the automatic push on.
+     */
+    public static function hasKey(array $cfg): bool
+    {
+        return trim((string) ($cfg['api_key'] ?? '')) !== '';
     }
 
     /**

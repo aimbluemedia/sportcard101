@@ -334,6 +334,15 @@ if ($cronLastRun) {
         $kitAuto  = $kitCfg['send_after_minutes'] > 0;
         $kitErr   = (string) setting('kit_last_error', '');
         $kitWhen  = (string) setting('kit_last_sent', '');
+
+        // Where did the key actually come from? "I added it to config.php" and
+        // "the app can see it" are different things -- a missing 'kit' block,
+        // a typo, or a stale opcache all look identical from the outside.
+        $kitFileHasBlock = isset($config['kit']) && is_array($config['kit']);
+        $kitFromFile = trim((string) ($config['kit']['api_key'] ?? '')) !== '';
+        $kitFromDb   = trim((string) setting('kit_api_key', '')) !== '';
+        $kitKeySource = $kitFromDb ? 'Superadmin → Settings' : ($kitFromFile ? 'config.php' : 'nowhere');
+        $kitKeyLen = strlen(trim((string) $kitCfg['api_key']));
     ?>
     <h2>📣 Kit broadcasts <small style="color:var(--muted);font-weight:400">— push each deal alert to your mailing list</small></h2>
     <p class="sub">
@@ -352,6 +361,22 @@ if ($cronLastRun) {
     <?php else: ?>
         <p class="field-help">Broadcasts are created as <strong>drafts</strong>. Nothing reaches your list until you open Kit and hit send.</p>
     <?php endif; ?>
+
+    <p class="field-help" style="margin-top:10px">
+        <strong>Key source:</strong> <?= e($kitKeySource) ?><?= $kitKeyLen > 0 ? ' (' . $kitKeyLen . ' characters)' : '' ?>.
+        <?php if (!$kitFromDb && !$kitFromFile): ?>
+            <br><strong style="color:#e0a935">No key found.</strong>
+            <?php if (!$kitFileHasBlock): ?>
+                config.php has no <code>'kit'</code> block at all — add one, or paste the key in the field below.
+            <?php else: ?>
+                config.php has a <code>'kit'</code> block but its <code>'api_key'</code> is empty.
+            <?php endif; ?>
+            If you just edited config.php and this still says “nowhere”, your host may be serving a cached copy —
+            wait a minute and reload, or restart PHP from hPanel.
+        <?php elseif ($kitFromDb && $kitFromFile): ?>
+            <br>A key is set in both places; the one saved here wins. Clear the field below to fall back to config.php.
+        <?php endif; ?>
+    </p>
 
     <?php if ($kitErr !== ''): ?>
         <div class="flash flash-error" style="margin:12px 0"><strong>Last Kit error:</strong> <?= e($kitErr) ?></div>
