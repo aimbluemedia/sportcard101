@@ -145,6 +145,202 @@ final class Kit
         return [true, 'Broadcast created in Kit' . ($id ? ' (#' . $id . ')' : '') . '.', $id ? (int) $id : null];
     }
 
+    /** Base for the other v4 endpoints, derived from the overridable broadcasts URL. */
+    private static function base(array $cfg): string
+    {
+        $base = preg_replace('#/broadcasts/?$#', '', self::endpoint($cfg));
+        return is_string($base) && $base !== '' ? $base : 'https://api.kit.com/v4';
+    }
+
+    /**
+     * One Kit API call, with the decoded body handed back so callers can
+     * read ids and states out of it.
+     *
+     * @return array{0:bool,1:string,2:array<string,mixed>}
+     */
+    private static function call(array $cfg, string $method, string $url, ?array $payload): array
+    {
+        // An empty PHP array encodes as [], which Kit rejects where it wants
+        // an object. The tag endpoint is documented as taking exactly {}.
+        $body = $payload === null
+            ? null
+            : json_encode($payload === [] ? new \stdClass() : $payload, JSON_UNESCAPED_SLASHES);
+
+        [$code, $raw, $err] = self::http($method, $url, trim((string) $cfg['api_key']), $body);
+
+        if ($err !== '') {
+            self::$lastError = 'Could not reach Kit: ' . $err;
+            return [false, self::$lastError, []];
+        }
+        if ($code >= 400) {
+            self::$lastError = 'Kit returned HTTP ' . $code . ': ' . self::errorText($raw);
+            return [false, self::$lastError, []];
+        }
+
+        self::$lastError = '';
+        $json = json_decode((string) $raw, true);
+        return [true, 'OK', is_array($json) ? $json : []];
+    }
+
+    /**
+     * Put an address on the list. Kit's create endpoint is an upsert, so
+     * calling this twice for the same person is harmless.
+     *
+     * It CANNOT revive someone who has unsubscribed: Kit does not allow the
+     * subscriber state to be set through the API at all. That is correct
+     * behaviour rather than a limitation to code around -- re-adding them
+     * would be subscribing someone who has said no.
+     *
+     * @return array{0:bool,1:string,2:?int} [ok, message, subscriber id]
+     */
+    public static function subscribe(array $cfg, string $email, string $firstName = ''): array
+    {
+        $email = trim($email);
+        if ($email === '') {
+            self::$lastError = 'No email address to subscribe.';
+            return [false, self::$lastError, null];
+        }
+
+        $payload = ['email_address' => $email, 'state' => 'active'];
+        if (trim($firstName) !== '') {
+            $payload['first_name'] = trim($firstName);
+        }
+
+        [$ok, $msg, $json] = self::call($cfg, 'POST', self::base($cfg) . '/subscribers', $payload);
+        if (!$ok) {
+            return [false, $msg, null];
+        }
+
+        $id    = isset($json['subscriber']['id']) ? (int) $json['subscriber']['id'] : null;
+        $state = (string) ($json['subscriber']['state'] ?? '');
+
+        // Tagging is a second call and needs the id. A tag failure is worth
+        // saying out loud but does not undo the subscribe.
+        $tag = (int) ($cfg['tag_id'] ?? 0);
+        if ($id !== null && $tag > 0) {
+            [$tok, $tmsg] = self::call(
+                $cfg,
+                'POST',
+                self::base($cfg) . '/tags/' . $tag . '/subscribers/' . $id,
+                []
+            );
+            if (!$tok) {
+                return [true, 'Subscribed, but tagging failed: ' . $tmsg, $id];
+            }
+        }
+
+        if ($state !== '' && $state !== 'active') {
+            return [true, 'Kit holds this address as "' . $state . '" — on the list, but not receiving email.', $id];
+        }
+        return [true, 'Subscribed to Kit.', $id];
+    }
+
+    /**
+     * Look someone up by address, in any state. status=all matters: the
+     * default is active only, so a cancelled subscriber would read as absent
+     * and we would report "not on the list" to someone who is on it.
+     *
+     * @return array{0:bool,1:string,2:?array{id:int,state:string}}
+     */
+    public static function findSubscriber(array $cfg, string $email): array
+    {
+        $email = trim($email);
+        $url = self::base($cfg) . '/subscribers?status=all&email_address=' . rawurlencode($email);
+
+        [$ok, $msg, $json] = self::call($cfg, 'GET', $url, null);
+        if (!$ok) {
+            return [false, $msg, null];
+        }
+
+        $rows = is_array($json['subscribers'] ?? null) ? $json['subscribers'] : [];
+        foreach ($rows as $r) {
+            if (is_array($r) && strcasecmp((string) ($r['email_address'] ?? ''), $email) === 0) {
+                return [true, 'Found.', [
+                    'id'    => (int) ($r['id'] ?? 0),
+                    'state' => (string) ($r['state'] ?? ''),
+                ]];
+            }
+        }
+        return [true, 'Not on the Kit list.', null];
+    }
+
+    /**
+     * Can a pause even work on this account?
+     *
+     * Only if broadcasts are targeted at a tag. With no tag configured the
+     * broadcast goes to the whole list, so removing someone's tag would
+     * change nothing and the "paused" state would be a lie.
+     */
+    public static function canPause(array $cfg): bool
+    {
+        return self::hasKey($cfg) && (int) ($cfg['tag_id'] ?? 0) > 0;
+    }
+
+    /**
+     * Add or remove the list tag for one address.
+     *
+     * This is the ONLY reversible lever the Kit API offers. Subscriber state
+     * cannot be set through the API at all, so a pause has to be built out
+     * of tag membership rather than out of active/cancelled.
+     *
+     * @return array{0:bool,1:string}
+     */
+    public static function setTag(array $cfg, string $email, bool $on): array
+    {
+        $tag = (int) ($cfg['tag_id'] ?? 0);
+        if ($tag <= 0) {
+            return [false, 'No Kit tag is configured, so there is nothing to pause.'];
+        }
+
+        [$ok, $msg, $sub] = self::findSubscriber($cfg, $email);
+        if (!$ok) {
+            return [false, $msg];
+        }
+        if ($sub === null) {
+            return [false, 'Not on the Kit list.'];
+        }
+
+        [$ok2, $msg2] = self::call(
+            $cfg,
+            $on ? 'POST' : 'DELETE',
+            self::base($cfg) . '/tags/' . $tag . '/subscribers/' . $sub['id'],
+            $on ? [] : null
+        );
+        return $ok2 ? [true, $on ? 'Emails resumed.' : 'Emails paused.'] : [false, $msg2];
+    }
+
+    /**
+     * Take someone off the list.
+     *
+     * Deliberately one-way. Kit documents this as consent-revoking, and
+     * there is no API call anywhere that returns a cancelled subscriber to
+     * active, so nothing in this codebase can put them back.
+     *
+     * @return array{0:bool,1:string}
+     */
+    public static function unsubscribe(array $cfg, string $email): array
+    {
+        [$ok, $msg, $sub] = self::findSubscriber($cfg, $email);
+        if (!$ok) {
+            return [false, $msg];
+        }
+        // Not on the list is the outcome they asked for, so it is a success.
+        if ($sub === null) {
+            return [true, 'Not on the Kit list — nothing to unsubscribe.'];
+        }
+        if ($sub['state'] === 'cancelled') {
+            return [true, 'Already unsubscribed at Kit.'];
+        }
+
+        [$ok2, $msg2] = self::call(
+            $cfg,
+            'POST',
+            self::base($cfg) . '/subscribers/' . $sub['id'] . '/unsubscribe',
+            []
+        );
+        return $ok2 ? [true, 'Unsubscribed at Kit.'] : [false, $msg2];
+    }
+
     /**
      * @return array{0:int,1:string,2:string} [http code, body, transport error]
      */
