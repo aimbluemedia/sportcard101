@@ -27,19 +27,23 @@ $AH_KIT_CFG = $AH_KIT ? \kit_config($config['kit'] ?? []) : [];
 $AH_KIT_ON  = $AH_KIT && \SportCard101\Kit::hasKey($AH_KIT_CFG);
 $AH_KIT_AUTO = $AH_KIT_ON && \SportCard101\Kit::enabled($AH_KIT_CFG);
 
-// Free members get the newest email only, trimmed to its first few auctions.
-const AH_FREE_EMAILS = 1;
+// Free members get the most recent alerts, each trimmed to its top auctions.
+// Items inside an alert are already ordered best-value-first, so the first
+// few are the best few, not an arbitrary slice.
+const AH_FREE_EMAILS = 7;
 const AH_FREE_ITEMS  = 3;
 
 $emails = DealAlerts::history($pdo, $AH_PRO ? 120 : AH_FREE_EMAILS);
 $total  = count($emails);
 
+$freeAlerts = 0;
 if (!$AH_PRO) {
     $emails = array_slice($emails, 0, AH_FREE_EMAILS);
     foreach ($emails as $i => $e) {
         $emails[$i]['items']  = array_slice($e['items'], 0, AH_FREE_ITEMS);
         $emails[$i]['capped'] = $e['match_count'] > AH_FREE_ITEMS;
     }
+    $freeAlerts = count($emails);
 }
 
 /**
@@ -75,9 +79,12 @@ layout_header('Deal Alerts', $AH_AREA);
 
 <?php if (!$AH_PRO): ?>
     <div class="mock-note">
-        🔒 You're seeing a <strong>free preview</strong> — the latest alert's top
-        <?= AH_FREE_ITEMS ?> auctions. <a href="/member/account.php">Upgrade to Pro</a>
-        for the full alert history.
+        <?php /* The real count, not the cap: with fewer alerts on record than
+                 the cap, promising 7 and showing 2 reads as a broken page. */ ?>
+        🔒 You're seeing a <strong>free preview</strong> — the
+        <?= $freeAlerts === 1 ? 'latest alert' : $freeAlerts . ' most recent alerts' ?>,
+        top <?= AH_FREE_ITEMS ?> auctions each.
+        <a href="/member/account.php">Upgrade to Pro</a> for the full alert history.
     </div>
 <?php endif; ?>
 
