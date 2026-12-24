@@ -35,9 +35,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('/superadmin/searches.php');
 }
 
+// Live deals only: a search whose finds have all ended has 0 right now, and
+// saying otherwise makes a dead search look like it is still working.
+$live = sql_still_live('l');
 $rows = $pdo->query(
-    'SELECT s.*, (SELECT COUNT(*) FROM listings l WHERE l.search_id=s.id AND l.is_deal=1) AS deal_count
-     FROM searches s ORDER BY s.created_at DESC'
+    "SELECT s.*, (SELECT COUNT(*) FROM listings l WHERE l.search_id=s.id AND l.is_deal=1 AND {$live}) AS deal_count
+     FROM searches s ORDER BY s.created_at DESC"
 )->fetchAll();
 
 layout_header('AI App', 'admin');

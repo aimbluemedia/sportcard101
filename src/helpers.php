@@ -203,6 +203,26 @@ function kit_config(?array $fileCfg = null): array
  * hold affiliate-wrapped URLs, so stripping at render time fixes the history
  * as well as anything new.
  */
+/**
+ * SQL condition for "this listing has not ended yet".
+ *
+ * Boards filtered only on is_deal keep ended auctions for ever, and because
+ * they sort by biggest discount, a dead listing priced at a cent sorts to the
+ * very top -- so the first thing a member saw was an expired auction with a
+ * live "Bid on eBay" button.
+ *
+ * end_time is written in UTC (EbayClient::toMysqlDate), so this compares
+ * against UTC_TIMESTAMP(). NOW() follows the MySQL server's own timezone and
+ * would be hours out either way.
+ *
+ * A NULL end_time means eBay gave us none; those are kept rather than hidden,
+ * since knowing less about a listing is not a reason to assume it is dead.
+ */
+function sql_still_live(string $table = 'l'): string
+{
+    return "({$table}.end_time IS NULL OR {$table}.end_time > UTC_TIMESTAMP())";
+}
+
 function ebay_plain_link(string $url): string
 {
     $url = trim($url);
