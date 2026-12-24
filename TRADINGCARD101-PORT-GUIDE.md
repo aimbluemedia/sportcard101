@@ -22,9 +22,15 @@ drop-in/
   src/Kit.php                        NEW — complete, namespace already TradingCard101
   src/MailList.php                   NEW — complete, namespace already TradingCard101
   superadmin/broadcast.php           NEW — complete
-optional-email-verification/
-  src/EmailVerify.php                only if you take Option A below
-  verify.php                         only if you take Option A below
+drop-in-verification/                see §1 — email verification
+  src/EmailVerify.php                NEW — complete
+  src/SignupGuard.php                NEW — required by verify.php
+  verify.php                         NEW — complete
+  migrations/2026_email_verify.sql   fallback if ALTER is not permitted
+tests/
+  verify-test.php                    run this against YOUR tree to prove §1
+  verify-stub.php                    stub mailer it uses
+  README.txt                         how to run it
 reference/
   sportcard101-full.diff             the whole change, for reference
   files-changed.txt                  per-file line counts
@@ -50,58 +56,146 @@ sections below.
 
 ---
 
-## 1. The one decision you have to make first
+## 1. Email verification (decided: porting it)
 
-**TradingCard101 has no email verification.** SportCard101 has
-`src/EmailVerify.php`, a root `verify.php`, and an `email_verified_at`
-column. Your `signup.php` calls `Auth::attempt()` and drops the member
-straight into `/member/`. There is no confirmation step anywhere in the
-codebase.
+**TradingCard101 has no email verification.** Your `signup.php` calls
+`Auth::attempt()` and drops the member straight into `/member/`. There is no
+confirmation step anywhere in the codebase, and no `email_verified_at`
+column.
 
-This matters because the whole mailing-list design hangs off that step.
-SportCard101 pushes a member to Kit **when they confirm their address, not
-when they sign up**, for three reasons:
+This is a prerequisite, not a nicety, because the mailing-list design hangs
+off it. SportCard101 pushes a member to Kit **when they confirm their
+address, not when they sign up**:
 
 - confirming proves the inbox is real and belongs to whoever typed it;
 - unconfirmed signups bounce, and bounce rate is what wrecks sender
   reputation — once that goes, your broadcasts land in spam for everyone;
-- most mailing-list providers bill per subscriber, so bogus addresses cost
-  money every month.
+- Kit bills per subscriber, so bogus addresses cost money every month.
 
-You have two ways forward.
+It is the largest single piece of this port. Do it first: §4 depends on it.
 
-### Option A — port verification too (recommended)
+### 1.1 Three new files
 
-Copy `optional-email-verification/src/EmailVerify.php` and
-`optional-email-verification/verify.php` into your tree, then wire
-`signup.php` to send the confirmation mail instead of logging the member
-straight in. Matches SportCard101 exactly, and §4 below works as written.
+Copy all three from `drop-in-verification/`. They are complete, already
+`namespace TradingCard101`, and need no edits.
 
-This is more work than the rest of the port combined, and it changes your
-signup flow, so decide deliberately. The payoff is that your Kit list only
-ever contains addresses somebody actually opened.
+| File | What it does |
+| --- | --- |
+| `src/EmailVerify.php` | Issues and checks tokens, sends the mail, self-migrates the schema |
+| `src/SignupGuard.php` | Rate-limits by IP, plus a honeypot field |
+| `verify.php` | The landing page for the emailed link, and the resend form |
 
-> The two files are provided adapted (namespace and the `site_url` fallback
-> already point at TradingCard101), but they are **not** a drop-in: they
-> expect an `email_verified_at` column and a `SignupGuard` class your tree
-> does not have. Read them before wiring them up.
+`SignupGuard` is **not optional**. `verify.php` uses it to throttle the
+resend form; without it the file fatals, and more importantly an unthrottled
+resend endpoint lets anyone mail an arbitrary address on demand through your
+server. It is self-migrating too (`ensureTable()` creates `signup_attempts`).
 
-### Option B — subscribe at signup
+### 1.2 Schema
 
-Skip verification. In `signup.php`, right after `Auth::attempt()` succeeds,
-call `MailList::subscribe()` exactly as §4 shows for `verify.php`.
+`EmailVerify::ensureColumns($pdo)` adds `email_verified_at`, `verify_hash`
+and `verify_sent_at` to `users` on first run, in the house probe-then-ALTER
+style. **No manual SQL needed.** If your database user is not allowed to
+ALTER, run `drop-in-verification/migrations/2026_email_verify.sql` by hand.
 
-This works, and it is a legitimate choice for a smaller list. Know what you
-are accepting: every typo'd and throwaway address goes onto the list and
-stays there. Watch your bounce rate from the first broadcast, and prune.
+The important line in both paths:
 
-If you take Option B, also change `MailList::backfill()` — it selects on
-`email_verified_at IS NOT NULL`, which your schema will not have. Drop that
-clause (see §4).
+```sql
+UPDATE users SET email_verified_at = COALESCE(created_at, NOW())
+ WHERE email_verified_at IS NULL;
+```
 
-**Everything else in this guide is independent of this decision.**
+**Every member who already exists is backfilled as verified.** Without it,
+switching verification on locks out your entire live membership. This is the
+single thing to get right.
 
----
+### 1.3 Edit `src/Auth.php`
+
+Your `attempt()` is byte-identical to SportCard101's apart from three
+insertions. Add the property:
+
+```php
+/** Why the last attempt() failed: 'credentials', 'unverified', or null. */
+public static ?string $lastFailure = null;
+```
+
+set it on the existing credential failure:
+
+```php
+if (!$u || $u['status'] !== 'active' || !password_verify($password, $u['password_hash'])) {
+    self::$lastFailure = 'credentials';
+    return false;
+}
+```
+
+and add the new check immediately after it, before `session_regenerate_id()`:
+
+```php
+// Correct password, but the address was never confirmed. Admins are
+// exempt so a mail outage can never lock the owner out of their own
+// site, and EmailVerify::isVerified() returns true when the columns
+// are missing, so an install that has not migrated is unaffected.
+if ($u['role'] !== 'superadmin' && !EmailVerify::isVerified($pdo, (int) $u['id'])) {
+    self::$lastFailure = 'unverified';
+    return false;
+}
+self::$lastFailure = null;
+```
+
+Both exemptions in that comment matter. The superadmin one means a broken
+SMTP config cannot lock you out of your own admin area. The un-migrated one
+means the site keeps working normally between deploying the code and the
+columns appearing.
+
+Add `use TradingCard101\EmailVerify;` if `Auth.php` does not already import it.
+
+### 1.4 Edit `signup.php`
+
+Replace the auto-login with issuing a token. Where you currently have:
+
+```php
+Auth::attempt($pdo, $username, $password);
+flash('success', 'Welcome to TradingCard101! Your free account is ready.');
+redirect('/member/');
+```
+
+use:
+
+```php
+// No auto-login any more: the address has to be confirmed first.
+$sent = EmailVerify::issue($pdo, (int) $id, $email, $username);
+flash($sent ? 'success' : 'error', $sent
+    ? 'Almost there — check ' . $email . ' for a confirmation link.'
+    : 'Your account was created, but the confirmation email could not be sent. Try resending below.');
+redirect('/verify.php');
+```
+
+Add `EmailVerify::ensureColumns($pdo);` near the top, and
+`use TradingCard101\EmailVerify;`.
+
+Note that signup still **succeeds** when the mail fails — the account exists
+and they can resend. Do not make account creation depend on SMTP being up.
+
+Your referral handling (`referrals` insert, `affiliate_code` lookup) is
+unaffected; leave it exactly where it is, before this block.
+
+> Optionally also wire `SignupGuard` into `signup.php` itself — `trapped()`,
+> `tooMany()`, `record()` and `trapField()` — as SportCard101 does. Your
+> signup form currently has no spam defence at all. That is a separate
+> concern from verification, so it is your call.
+
+### 1.5 Edit `login.php`
+
+Tell an unverified member why they were refused, instead of "wrong
+password", and offer a resend:
+
+```php
+if (Auth::$lastFailure === 'unverified') {
+    // ... link them to /verify.php to resend
+}
+```
+
+Without this they see a credentials error for a password that is correct,
+retype it, and conclude the site is broken.
 
 ## 2. Order of work
 
@@ -110,8 +204,9 @@ working site. Later steps depend on earlier ones.
 
 | # | Step | Depends on |
 | --- | --- | --- |
+| 1 | Email verification | — |
 | 3 | Kit class + settings + broadcasts | — |
-| 4 | Mailing-list sync, pause, unsubscribe | 3, and your §1 decision |
+| 4 | Mailing-list sync, pause, unsubscribe | 1 and 3 |
 | 5 | Member-facing email controls | 4 |
 | 6 | Keep affiliate links out of email | — |
 | 7 | Free vs Pro tiers | — |
@@ -291,12 +386,9 @@ and the admin sees the error.
 
 ### 4.3 Where to hook the signup push
 
-**Option A (verification):** in `verify.php`, after `Auth::login()` succeeds.
-
-**Option B (no verification):** in `signup.php`, after `Auth::attempt()`
-succeeds and before the redirect.
-
-Either way the call is the same, and it must be wrapped:
+In `verify.php`, after `Auth::login()` succeeds. The supplied
+`drop-in-verification/verify.php` **already contains this call** — it is
+listed here so you know what it is doing and why it is wrapped:
 
 ```php
 // Swallowed on purpose. Kit being down must not leave someone who
@@ -320,14 +412,14 @@ role='member' AND email<>'' AND email_optout_at IS NULL
   AND kit_synced_at IS NULL AND email_verified_at IS NOT NULL
 ```
 
-**On Option B, drop `AND email_verified_at IS NOT NULL`** — you will not have
-that column. Keep every other clause: they are what make the operation safe
-to run twice (it skips anyone already synced and anyone who opted out).
+Keep every clause. They are what make the operation safe to run twice: it
+skips anyone already synced and anyone who opted out. With §1 done you will
+have `email_verified_at`, so this works as written.
 
 Expose it as a button in `superadmin/members.php`, limit 100 per press, next
 to counts of on-list / not-yet-pushed / unsubscribed. Also add a `List`
-column to the member table. Read `email_verified_at` null-safely —
-`($m['email_verified_at'] ?? null)` — or the page fatals on Option B.
+column to the member table. Read `email_verified_at` null-safely — `($m['email_verified_at'] ?? null)` —
+so the page survives being loaded before the migration has run.
 
 ---
 
@@ -606,6 +698,15 @@ Honest account of what I checked, since you are taking this on trust:
   `TradingCard101` throughout, and 12 of the assertion suites were re-run
   against the renamed tree. All 12 passed.** That is the evidence that the
   namespace rename in these files is mechanically safe.
+- **The verification flow in §1 was tested end to end against that renamed
+  tree**, with a stub mailer, covering: an un-migrated install behaving
+  exactly as before; existing members backfilled as verified rather than
+  locked out; an unverified signup being refused with `'unverified'` while a
+  wrong password still reports `'credentials'`; superadmin exemption; the
+  token being mailed but stored only as a hash; verify-then-login; tokens
+  being single-use and forgeries rejected; the resend cooldown; and the
+  `MailList::subscribe()` hook declining cleanly when Kit is unconfigured.
+  All nine groups passed.
 
 What I did **not** do: run anything against your actual TradingCard101 code.
 I had read-only access, so the edit instructions in §4–§8 are written from
