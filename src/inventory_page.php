@@ -118,32 +118,73 @@ $pf   = Inventory::portfolio($rows);
 
 $fv = fn (string $k, string $d = '') => e((string)($editing[$k] ?? $d));
 
+/**
+ * A profit figure, as [css class, text]. Zero is deliberately neutral --
+ * colouring "$0.00" green reads as a gain when nothing has happened.
+ * @return array{0:string,1:string}
+ */
+$pnl = static function (float $v): array {
+    if (abs($v) < 0.005) {
+        return ['', '$0.00'];
+    }
+    return [$v > 0 ? 'pos' : 'neg', ($v > 0 ? '+' : '−') . '$' . number_format(abs($v), 2)];
+};
+
 layout_header('My Collection', $INV_AREA);
 ?>
 <h1>🗃️ My Collection</h1>
 <p class="sub">Your cards, costs, and sales — valued live against SportCard101's sold-comp database. Quick-add takes 10 seconds; details can come later.</p>
 
-<div class="card" style="margin-bottom:16px">
-    <div style="display:flex;gap:26px;flex-wrap:wrap">
-        <div><small style="color:var(--muted)">Active cards</small><br><strong style="font-size:1.3rem"><?= (int)$pf['active'] ?></strong></div>
-        <div><small style="color:var(--muted)">Invested (cost + ship)</small><br><strong style="font-size:1.3rem">$<?= number_format($pf['invested'], 2) ?></strong></div>
-        <div><small style="color:var(--muted)">Est. value (<?= (int)$pf['valued'] ?> of <?= (int)$pf['active'] ?> valued)</small><br><strong style="font-size:1.3rem"><?= $pf['valued'] ? '$' . number_format($pf['est'], 2) : '—' ?></strong></div>
-        <div><small style="color:var(--muted)">Unrealized P&amp;L (valued cards)</small><br><strong style="font-size:1.3rem;color:<?= $pf['unrealized'] >= 0 ? '#1d7d46' : '#e05555' ?>"><?= $pf['valued'] ? '$' . number_format($pf['unrealized'], 2) : '—' ?></strong></div>
-        <div><small style="color:var(--muted)">Realized P&amp;L (<?= (int)$pf['sold'] ?> sold)</small><br><strong style="font-size:1.3rem;color:<?= $pf['realized'] >= 0 ? '#1d7d46' : '#e05555' ?>">$<?= number_format($pf['realized'], 2) ?></strong></div>
+<?php
+[$unCls, $unTxt] = $pnl((float) $pf['unrealized']);
+[$reCls, $reTxt] = $pnl((float) $pf['realized']);
+?>
+<section class="inv-stats">
+    <div class="inv-stat">
+        <span class="inv-stat-label">Active cards</span>
+        <span class="inv-stat-value"><?= (int) $pf['active'] ?></span>
+        <span class="inv-stat-sub">in hand</span>
     </div>
-    <p style="margin:10px 0 0;color:var(--muted)"><small>Valuations use the median of real tracked auction sales (90 days) for your exact card and grade — PSA-graded cards only for now. "—" means the market hasn't produced enough sales yet; the database grows every 30 minutes.</small></p>
-</div>
+    <div class="inv-stat">
+        <span class="inv-stat-label">Invested</span>
+        <span class="inv-stat-value">$<?= number_format($pf['invested'], 2) ?></span>
+        <span class="inv-stat-sub">card + shipping</span>
+    </div>
+    <div class="inv-stat">
+        <span class="inv-stat-label">Estimated value</span>
+        <span class="inv-stat-value<?= $pf['valued'] ? '' : ' none' ?>"><?= $pf['valued'] ? '$' . number_format($pf['est'], 2) : '—' ?></span>
+        <span class="inv-stat-sub"><?= (int) $pf['valued'] ?> of <?= (int) $pf['active'] ?> valued</span>
+    </div>
+    <div class="inv-stat">
+        <span class="inv-stat-label">Unrealized P&amp;L</span>
+        <span class="inv-stat-value <?= $pf['valued'] ? $unCls : 'none' ?>"><?= $pf['valued'] ? e($unTxt) : '—' ?></span>
+        <span class="inv-stat-sub">valued cards only</span>
+    </div>
+    <div class="inv-stat">
+        <span class="inv-stat-label">Realized P&amp;L</span>
+        <span class="inv-stat-value <?= e($reCls) ?>"><?= e($reTxt) ?></span>
+        <span class="inv-stat-sub"><?= (int) $pf['sold'] ?> sold</span>
+    </div>
+</section>
+<p class="inv-note">
+    Valuations use the median of real tracked auction sales over 90 days for your exact card and
+    grade — PSA-graded cards only for now. <strong>—</strong> means the market has not produced
+    enough sales yet; the database grows every 30 minutes.
+</p>
 
-<div class="card" style="margin-bottom:16px">
-    <h2 style="margin-top:0"><?= $editing ? 'Edit card' : 'Add a card' ?></h2>
+<section class="card inv-add">
+    <div class="inv-add-head">
+        <h2><?= $editing ? 'Edit card' : 'Add a card' ?></h2>
+        <span class="inv-add-hint"><?= $editing ? 'Change anything and save.' : 'Name is all you need — the rest can wait.' ?></span>
+    </div>
     <form method="post"><?= csrf_field() ?>
         <input type="hidden" name="action" value="<?= $editing ? 'update' : 'add' ?>">
         <?php if ($editing): ?><input type="hidden" name="id" value="<?= (int)$editing['id'] ?>"><?php endif; ?>
 
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <input name="card_name" style="flex:2;min-width:260px" placeholder="Card (e.g. 2018 Prizm Luka Dončić Rookie #280 Silver)" value="<?= $fv('card_name') ?>" required>
-            <input name="card_cost" type="number" step="0.01" min="0" style="width:110px" placeholder="card $" value="<?= $fv('card_cost') ?>">
-            <input name="ship_cost" type="number" step="0.01" min="0" style="width:100px" placeholder="ship $" value="<?= $fv('ship_cost') ?>">
+        <div class="inv-row">
+            <input class="inv-name" name="card_name" placeholder="2018 Prizm Luka Dončić Rookie #280 Silver" value="<?= $fv('card_name') ?>" required>
+            <input class="inv-money" name="card_cost" type="number" step="0.01" min="0" placeholder="card $" value="<?= $fv('card_cost') ?>">
+            <input class="inv-money" name="ship_cost" type="number" step="0.01" min="0" placeholder="ship $" value="<?= $fv('ship_cost') ?>">
             <select name="status">
                 <?php foreach (Inventory::STATUSES as $k => $label): if ($k === 'SOLD' && !$editing) continue; ?>
                     <option value="<?= e($k) ?>"<?= ($editing['status'] ?? 'GRADED') === $k ? ' selected' : '' ?>><?= e($label) ?></option>
@@ -153,9 +194,9 @@ layout_header('My Collection', $INV_AREA);
             <?php if ($editing): ?><a class="btn" href="<?= e($INV_SELF) ?>">Cancel</a><?php endif; ?>
         </div>
 
-        <details style="margin-top:12px"<?= $editing ? ' open' : '' ?>>
-            <summary style="cursor:pointer;color:var(--muted)">More details (all optional)</summary>
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:12px">
+        <details class="inv-more"<?= $editing ? ' open' : '' ?>>
+            <summary>More details — all optional</summary>
+            <div class="inv-grid">
                 <div><label>Sport</label><select name="sport"><option value="">—</option>
                     <?php foreach ($SPORTS as $k => $m): ?><option value="<?= e($k) ?>"<?= ($editing['sport'] ?? '') === $k ? ' selected' : '' ?>><?= e($m['emoji'] . ' ' . $m['label']) ?></option><?php endforeach; ?>
                 </select></div>
@@ -174,14 +215,14 @@ layout_header('My Collection', $INV_AREA);
                 <div><label>Purchase source</label><input name="purchase_source" value="<?= $fv('purchase_source') ?>" placeholder="eBay / card show"></div>
                 <div><label>Purchase date</label><input name="purchased_at" type="date" value="<?= $fv('purchased_at', date('Y-m-d')) ?>"></div>
                 <div><label>Storage location</label><input name="location" value="<?= $fv('location') ?>" placeholder="Box 3, row 2"></div>
-                <div style="grid-column:1/-1"><label>Photo URL</label><input name="image_url" value="<?= $fv('image_url') ?>" placeholder="https://…"></div>
-                <div style="grid-column:1/-1"><label>Notes</label><input name="notes" value="<?= $fv('notes') ?>" placeholder="corner ding top-left"></div>
+                <div class="inv-span"><label>Photo URL</label><input name="image_url" value="<?= $fv('image_url') ?>" placeholder="https://…"></div>
+                <div class="inv-span"><label>Notes</label><input name="notes" value="<?= $fv('notes') ?>" placeholder="corner ding top-left"></div>
             </div>
         </details>
     </form>
-</div>
+</section>
 
-<form method="get" action="<?= e($INV_SELF) ?>" class="searchbar" style="margin-bottom:12px">
+<form method="get" action="<?= e($INV_SELF) ?>" class="searchbar inv-filter">
     <select name="status" onchange="this.form.submit()">
         <option value="all">All statuses</option>
         <?php foreach (Inventory::STATUSES as $k => $label): ?>
@@ -195,93 +236,110 @@ $activeRows = array_values(array_filter($rows, fn ($r) => $r['status'] !== 'SOLD
 $soldRows   = array_values(array_filter($rows, fn ($r) => $r['status'] === 'SOLD'));
 ?>
 <?php if (!$rows): ?>
-    <div class="empty" style="padding:30px">No cards yet — add your first one above. Everything except the name is optional.</div>
+    <div class="empty inv-empty">
+        <strong>No cards yet.</strong>
+        <span>Add your first one above — paste the card name and you are done. Costs, grade and
+              photos can follow whenever you have them.</span>
+    </div>
 <?php endif; ?>
 
 <?php if ($activeRows): ?>
-<div class="card" style="margin-bottom:16px">
-    <h2 style="margin-top:0">📦 My cards (<?= count($activeRows) ?>)</h2>
-    <div style="overflow-x:auto"><table>
-        <tr><th style="min-width:220px">Card</th><th>Grade</th><th>All-in cost</th><th>Est. value</th><th>Paper P&amp;L</th><th>Status</th><th style="min-width:330px">Actions</th></tr>
+<section class="card inv-table-card">
+    <h2>📦 My cards (<?= count($activeRows) ?>)</h2>
+    <div class="inv-scroll"><table class="inv-table">
+        <tr><th class="inv-col-card">Card</th><th>Grade</th><th>All-in cost</th><th>Est. value</th><th>Paper P&amp;L</th><th>Status</th><th>Actions</th></tr>
         <?php foreach ($activeRows as $r):
             $allIn  = Inventory::allIn($r);
             $unreal = $r['live_value'] !== null ? (float)$r['live_value'] - $allIn : null; ?>
         <tr>
             <td><strong><?= e((string)$r['card_name']) ?></strong>
-                <?php if ($r['location']): ?><br><small style="color:var(--muted)">📍 <?= e((string)$r['location']) ?></small><?php endif; ?></td>
-            <td style="white-space:nowrap"><?= e($r['grade_company'] === 'RAW' ? 'Raw' : $r['grade_company'] . ' ' . (string)($r['grade'] ?? '?')) ?></td>
-            <td style="white-space:nowrap">$<?= number_format($allIn, 2) ?><br><small style="color:var(--muted)">$<?= number_format((float)$r['card_cost'], 2) ?> + $<?= number_format((float)$r['ship_cost'], 2) ?> ship</small></td>
-            <td style="white-space:nowrap"><?php if ($r['live_value'] !== null): ?>
-                    <strong>$<?= number_format((float)$r['live_value'], 2) ?></strong> <small style="color:var(--muted)">(<?= (int)$r['live_comp_count'] ?> sales)</small><br>
-                    <small><a href="<?= e(ebay_sold_link((string)$r['card_name'])) ?>" target="_blank" rel="noopener">sold prices ›</a></small>
-                <?php else: ?><span style="color:var(--muted)">not enough sales yet</span><?php endif; ?></td>
-            <td style="white-space:nowrap"><?= $unreal !== null
-                ? '<strong style="color:' . ($unreal >= 0 ? '#1d7d46' : '#e05555') . '">$' . number_format($unreal, 2) . '</strong>'
-                : '—' ?></td>
-            <td style="white-space:nowrap"><?= e(Inventory::STATUSES[$r['status']] ?? $r['status']) ?><?= $r['status'] === 'LISTED' && $r['list_price'] !== null ? '<br><small style="color:var(--muted)">@ $' . number_format((float)$r['list_price'], 2) . '</small>' : '' ?></td>
-            <td>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+                <?php if ($r['location']): ?><br><small class="dim">📍 <?= e((string)$r['location']) ?></small><?php endif; ?></td>
+            <td class="nw"><?= e($r['grade_company'] === 'RAW' ? 'Raw' : $r['grade_company'] . ' ' . (string)($r['grade'] ?? '?')) ?></td>
+            <td><span class="nw">$<?= number_format($allIn, 2) ?></span>
+                <br><small class="dim"><span class="nw">$<?= number_format((float)$r['card_cost'], 2) ?></span>
+                + <span class="nw">$<?= number_format((float)$r['ship_cost'], 2) ?> ship</span></small></td>
+            <td><?php if ($r['live_value'] !== null): ?>
+                    <strong class="nw">$<?= number_format((float)$r['live_value'], 2) ?></strong>
+                    <small class="dim nw">(<?= (int)$r['live_comp_count'] ?> sales)</small><br>
+                    <small><a class="nw" href="<?= e(ebay_sold_link((string)$r['card_name'])) ?>" target="_blank" rel="noopener">sold prices ›</a></small>
+                <?php else: ?><span class="dim">not enough sales yet</span><?php endif; ?></td>
+            <td class="nw"><?php if ($unreal !== null): [$uc, $ut] = $pnl($unreal); ?>
+                    <strong class="inv-pnl <?= e($uc) ?>"><?= e($ut) ?></strong>
+                <?php else: ?><span class="dim">—</span><?php endif; ?></td>
+            <td class="nw"><?= e(Inventory::STATUSES[$r['status']] ?? $r['status']) ?><?= $r['status'] === 'LISTED' && $r['list_price'] !== null ? '<br><small class="dim">@ $' . number_format((float)$r['list_price'], 2) . '</small>' : '' ?></td>
+            <td class="inv-actions">
+                <div class="inv-act-row">
                     <?php if ($r['status'] === 'RAW'): ?>
                         <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="to_grader"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn btn-sm" type="submit">Sent to grader</button></form>
                     <?php elseif ($r['status'] === 'AT_GRADER'): ?>
-                        <form method="post" class="inline" style="display:flex;gap:4px"><?= csrf_field() ?><input type="hidden" name="action" value="graded"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
-                            <select name="grade" style="width:70px"><option value="">grade</option><?php foreach ($GRADE_NUMS as $g): ?><option value="<?= e($g) ?>"><?= e($g) ?></option><?php endforeach; ?></select>
+                        <form method="post" class="inline inv-inline-form"><?= csrf_field() ?><input type="hidden" name="action" value="graded"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
+                            <select name="grade" class="inv-w-grade"><option value="">grade</option><?php foreach ($GRADE_NUMS as $g): ?><option value="<?= e($g) ?>"><?= e($g) ?></option><?php endforeach; ?></select>
                             <button class="btn btn-sm" type="submit">Came back</button></form>
                     <?php endif; ?>
-                    <?php if (in_array($r['status'], ['RAW', 'GRADED'], true)): ?>
-                        <form method="post" class="inline" style="display:flex;gap:4px"><?= csrf_field() ?><input type="hidden" name="action" value="listed"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
-                            <input name="list_price" type="number" step="0.01" min="0" placeholder="list $" style="width:80px">
-                            <button class="btn btn-sm" type="submit">Listed</button></form>
-                    <?php endif; ?>
                     <a class="btn btn-sm" href="<?= e($INV_SELF) ?>?edit=<?= (int)$r['id'] ?>">Edit</a>
-                    <form method="post" class="inline" onsubmit="return confirm('Remove this card?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn btn-sm" type="submit">✕</button></form>
+                    <form method="post" class="inline" onsubmit="return confirm('Remove this card?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn btn-sm" type="submit" title="Remove this card">✕</button></form>
                 </div>
-                <form method="post" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:0"><?= csrf_field() ?>
-                    <input type="hidden" name="action" value="sold"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
-                    <input name="sold_price" type="number" step="0.01" min="0.01" placeholder="sold $" style="width:82px">
-                    <input name="sold_fees" type="number" step="0.01" min="0" placeholder="fees $" style="width:72px">
-                    <input name="sold_ship" type="number" step="0.01" min="0" placeholder="ship $" style="width:72px">
-                    <input name="sold_at" type="date" title="Sold date (blank = today)" style="width:135px">
-                    <button class="btn btn-sm btn-primary" type="submit">Mark sold</button>
-                </form>
+
+                <?php if (in_array($r['status'], ['RAW', 'GRADED'], true)): ?>
+                <details class="inv-drop">
+                    <summary>Mark listed</summary>
+                    <form method="post" class="inv-drop-form"><?= csrf_field() ?><input type="hidden" name="action" value="listed"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
+                        <input name="list_price" type="number" step="0.01" min="0" placeholder="list $" class="inv-w-money">
+                        <button class="btn btn-sm" type="submit">Listed</button>
+                    </form>
+                </details>
+                <?php endif; ?>
+
+                <details class="inv-drop">
+                    <summary>Mark sold</summary>
+                    <form method="post" class="inv-drop-form"><?= csrf_field() ?>
+                        <input type="hidden" name="action" value="sold"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
+                        <input name="sold_price" type="number" step="0.01" min="0.01" placeholder="sold $" class="inv-w-money" required>
+                        <input name="sold_fees" type="number" step="0.01" min="0" placeholder="fees $" class="inv-w-money">
+                        <input name="sold_ship" type="number" step="0.01" min="0" placeholder="ship $" class="inv-w-money">
+                        <input name="sold_at" type="date" title="Sold date (blank = today)" class="inv-w-date">
+                        <button class="btn btn-sm btn-primary" type="submit">Save sale</button>
+                    </form>
+                </details>
             </td>
         </tr>
         <?php endforeach; ?>
     </table></div>
-</div>
+</section>
 <?php endif; ?>
 
 <?php if ($soldRows):
     $soldProfit = 0.0;
     foreach ($soldRows as $r) { $soldProfit += Inventory::realized($r) ?? 0.0; } ?>
-<div class="card" style="margin-bottom:16px">
-    <h2 style="margin-top:0">✅ Sold (<?= count($soldRows) ?>)
-        <small style="color:var(--muted);font-weight:400">— total profit:
-        <strong style="color:<?= $soldProfit >= 0 ? '#1d7d46' : '#e05555' ?>">$<?= number_format($soldProfit, 2) ?></strong></small></h2>
-    <div style="overflow-x:auto"><table>
-        <tr><th style="min-width:220px">Card</th><th>Grade</th><th>All-in cost</th><th>Sold $</th><th>Fees + ship</th><th>Sold date</th><th>Profit $</th><th></th></tr>
+<?php [$spCls, $spTxt] = $pnl($soldProfit); ?>
+<section class="card inv-table-card">
+    <h2>✅ Sold (<?= count($soldRows) ?>)
+        <small class="inv-h2-sub">— total profit:
+        <strong class="inv-pnl <?= e($spCls) ?>"><?= e($spTxt) ?></strong></small></h2>
+    <div class="inv-scroll"><table class="inv-table">
+        <tr><th class="inv-col-card">Card</th><th>Grade</th><th>All-in cost</th><th>Sold $</th><th>Fees + ship</th><th>Sold date</th><th>Profit $</th><th></th></tr>
         <?php foreach ($soldRows as $r):
             $allIn    = Inventory::allIn($r);
             $realized = Inventory::realized($r);
             $deduct   = (float)($r['sold_fees'] ?? 0) + (float)($r['sold_ship'] ?? 0); ?>
         <tr>
             <td><strong><?= e((string)$r['card_name']) ?></strong></td>
-            <td style="white-space:nowrap"><?= e($r['grade_company'] === 'RAW' ? 'Raw' : $r['grade_company'] . ' ' . (string)($r['grade'] ?? '?')) ?></td>
-            <td style="white-space:nowrap">$<?= number_format($allIn, 2) ?></td>
-            <td style="white-space:nowrap"><strong><?= $r['sold_price'] !== null ? '$' . number_format((float)$r['sold_price'], 2) : '—' ?></strong></td>
-            <td style="white-space:nowrap"><?= $deduct > 0 ? '-$' . number_format($deduct, 2) : '$0.00' ?></td>
-            <td style="white-space:nowrap"><?= $r['sold_at'] !== null ? e(date('M j, Y', strtotime((string)$r['sold_at']))) : '—' ?></td>
-            <td style="white-space:nowrap"><?= $realized !== null
-                ? '<strong style="color:' . ($realized >= 0 ? '#1d7d46' : '#e05555') . ';font-size:1.05rem">$' . number_format($realized, 2) . '</strong>'
-                : '—' ?></td>
-            <td><div style="display:flex;gap:6px">
+            <td class="nw"><?= e($r['grade_company'] === 'RAW' ? 'Raw' : $r['grade_company'] . ' ' . (string)($r['grade'] ?? '?')) ?></td>
+            <td class="nw">$<?= number_format($allIn, 2) ?></td>
+            <td class="nw"><strong><?= $r['sold_price'] !== null ? '$' . number_format((float)$r['sold_price'], 2) : '—' ?></strong></td>
+            <td class="nw"><?= $deduct > 0 ? '−$' . number_format($deduct, 2) : '$0.00' ?></td>
+            <td class="nw"><?= $r['sold_at'] !== null ? e(date('M j, Y', strtotime((string)$r['sold_at']))) : '—' ?></td>
+            <td class="nw"><?php if ($realized !== null): [$rc, $rt] = $pnl($realized); ?>
+                    <strong class="inv-pnl inv-pnl-lg <?= e($rc) ?>"><?= e($rt) ?></strong>
+                <?php else: ?><span class="dim">—</span><?php endif; ?></td>
+            <td><div class="inv-act-row">
                 <a class="btn btn-sm" href="<?= e($INV_SELF) ?>?edit=<?= (int)$r['id'] ?>">Edit</a>
                 <form method="post" class="inline" onsubmit="return confirm('Remove this card?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn btn-sm" type="submit">✕</button></form>
             </div></td>
         </tr>
         <?php endforeach; ?>
     </table></div>
-</div>
+</section>
 <?php endif; ?>
 <?php
 layout_footer();
