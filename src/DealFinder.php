@@ -11,6 +11,32 @@ use PDO;
  */
 final class DealFinder
 {
+    /**
+     * The deepest discount that can be a real bargain rather than an unbid
+     * auction.
+     *
+     * eBay auctions routinely open at a cent, and until somebody bids, that
+     * figure is the seller's starting ask -- it carries no information about
+     * what the card is worth. Measured against a genuine sold-comp median it
+     * always reads as ~100% off, so those listings swept the top of a board
+     * sorted by biggest discount: the emptiest listings ranked as the best
+     * finds.
+     *
+     * A graded card does not change hands at 90% below its own sold median. A
+     * listing claiming to is telling us about its bidding, not its value.
+     *
+     * Tune with the deal_max_discount_pct setting.
+     */
+    public const MAX_CREDIBLE_DISCOUNT = 90.0;
+
+    /** The configured ceiling, or the default when it is unset or nonsense. */
+    private function maxDiscount(): float
+    {
+        $v = (float) \setting('deal_max_discount_pct', (string) self::MAX_CREDIBLE_DISCOUNT);
+        // Out-of-range values fall back rather than rejecting the whole board.
+        return ($v > 0.0 && $v <= 100.0) ? $v : self::MAX_CREDIBLE_DISCOUNT;
+    }
+
     public function __construct(
         private PDO $pdo,
         private EbayClient $ebay,
@@ -66,7 +92,15 @@ final class DealFinder
                 : $activeBaseline;
 
             $discount = $baseline > 0 ? round((($baseline - $l['price']) / $baseline) * 100, 2) : 0.0;
-            $isDeal   = $discount >= $threshold && ($maxPrice === null || $l['price'] <= $maxPrice);
+
+            // The discount still gets stored -- it is what we measured, and the
+            // admin should be able to see it. It just does not make the listing
+            // a deal, because past the ceiling the number is describing an
+            // opening bid rather than a bargain.
+            $credible = $discount <= $this->maxDiscount();
+            $isDeal   = $discount >= $threshold
+                && $credible
+                && ($maxPrice === null || $l['price'] <= $maxPrice);
 
             $wasDealBefore = $this->existingDealFlag((int)$search['id'], $l['ebay_item_id']);
             $this->upsertListing((int)$search['id'], $l, $baseline, $discount, $isDeal);
