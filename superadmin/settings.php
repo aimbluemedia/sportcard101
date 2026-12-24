@@ -43,6 +43,14 @@ $devFields = [
     'ebay_cache_hours' => ['Cache Hours', 'How long to cache eBay results.'],
 ];
 
+// Deal scoring.
+$dealFields = [
+    'deal_max_discount_pct' => ['Max believable discount %',
+        'A listing cheaper than this below market is not flagged as a deal. eBay auctions open at a cent, '
+      . 'and an unbid auction always scores ~100% off — without this they sweep the top of the board. '
+      . 'Default 90. Raise it to let deeper discounts through; 100 switches the guard off.'],
+];
+
 // Anthropic (Claude) — powers every AI feature in the app.
 $aiFields = [
     'ai_api_key'      => ['Anthropic API Key', 'From console.anthropic.com → API Keys (starts with sk-ant-). Secret — leave blank to keep the saved value.', 'secret'],
@@ -64,7 +72,7 @@ $kitFields = [
     'kit_send_after_minutes' => ['Auto-send after (minutes)', 'WARNING: 0 leaves each broadcast as a DRAFT for you to review and send. Any number above 0 schedules it and WILL email your list automatically.'],
 ];
 
-$allFields = $siteFields + $epnFields + $devFields + $aiFields + $kitFields;
+$allFields = $siteFields + $epnFields + $devFields + $dealFields + $aiFields + $kitFields;
 $secretKeys = ['ebay_auth_token', 'ebay_cert_id', 'ai_api_key', 'kit_api_key'];
 
 $defaults = [
@@ -78,6 +86,7 @@ $defaults = [
     'ebay_cache_hours' => '12',
     'ai_model'         => 'claude-opus-4-8',
     'ai_max_per_scan'  => '15',
+    'deal_max_discount_pct' => '90',
 ];
 
 // Test the Browse keyset (powers the scanner) using the currently SAVED values.
@@ -315,6 +324,21 @@ if ($cronLastRun) {
         <?php else: ?>
             <input name="<?= e($key) ?>" value="<?= e((string)$val) ?>">
         <?php endif; ?>
+        <p class="field-help"><?= e($help) ?></p>
+    <?php endforeach; ?>
+
+    <hr style="margin:26px 0 8px">
+    <h2>🎯 Deal scoring</h2>
+    <p class="sub">
+        What counts as a deal. Each saved search has its own discount threshold; this is the ceiling
+        above which a discount stops being believable.
+    </p>
+    <?php foreach ($dealFields as $key => $def):
+        [$label, $help] = [$def[0], $def[1] ?? ''];
+        $val = setting($key, $defaults[$key] ?? '');
+    ?>
+        <label><?= e($label) ?></label>
+        <input name="<?= e($key) ?>" value="<?= e((string)$val) ?>">
         <p class="field-help"><?= e($help) ?></p>
     <?php endforeach; ?>
 
