@@ -6,9 +6,11 @@ require __DIR__ . '/src/layout.php';
 
 use SportCard101\Auth;
 use SportCard101\EmailVerify;
+use SportCard101\MailList;
 use SportCard101\SignupGuard;
 
 EmailVerify::ensureColumns($pdo);
+MailList::ensureColumns($pdo);
 
 $done = false;
 $error = null;
@@ -20,6 +22,23 @@ if ($token !== '') {
     $u = EmailVerify::verify($pdo, $token);
     if ($u) {
         Auth::login($pdo, (int) $u['id']);   // straight in, no second password prompt
+
+        // THIS is where the Kit list gets them, not signup.php. Confirming
+        // the address is what makes it worth sending: it is a real inbox,
+        // owned by the person who typed it. Pushing unconfirmed signups
+        // would undo the verification step and pay Kit for addresses that
+        // bounce.
+        //
+        // Swallowed on purpose. Kit being down must not leave someone who
+        // clicked a valid link staring at an error instead of their account.
+        try {
+            MailList::subscribe($pdo, (int) $u['id'], (string) $u['email'], (string) ($u['username'] ?? ''));
+        } catch (\Throwable $e) {
+            try {
+                set_setting('kit_last_error', date('M j, g:ia') . ' — signup push failed: ' . $e->getMessage());
+            } catch (\Throwable $ignored) {
+            }
+        }
 
         // Signup stashed the plan they came for; pick it back up now.
         $pending = (string) ($_SESSION['pending_plan'] ?? '');

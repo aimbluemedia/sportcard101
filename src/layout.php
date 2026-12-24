@@ -58,6 +58,7 @@ function layout_header(string $title, string $area = 'public', ?string $metaDesc
     // Logged-in areas use a left sidebar; the public homepage keeps the top bar.
     $sidebar = in_array($area, ['admin', 'member'], true);
     $GLOBALS['__layout_sidebar'] = $sidebar;
+    $GLOBALS['__layout_area'] = $area;
     $path = strtok((string)($_SERVER['REQUEST_URI'] ?? '/'), '?');
     ?><!doctype html>
 <html lang="en">
@@ -128,9 +129,17 @@ function layout_header(string $title, string $area = 'public', ?string $metaDesc
 function layout_footer(): void
 {
     $sidebar = $GLOBALS['__layout_sidebar'] ?? false;
+    $area = $GLOBALS['__layout_area'] ?? '';
     ?>
 </main>
-<footer class="foot">SportCard101 — learn the hobby, find the deals · <a href="/">sportcard101.com</a></footer>
+<footer class="foot">
+    <?php if ($area === 'member'): ?>
+        <?php /* Members can always find their way off the list, from any page,
+                 without hunting for an old email. */ ?>
+        <a href="/member/account.php#email">Email preferences &amp; unsubscribe</a> ·
+    <?php endif; ?>
+    SportCard101 — learn the hobby, find the deals · <a href="/">sportcard101.com</a>
+</footer>
 <?php if ($sidebar): ?>
     </div><!-- .content -->
 </div><!-- .shell -->
