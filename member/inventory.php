@@ -22,21 +22,67 @@ if (!Auth::isPro()) {
 
     <section class="locked">
         <span class="locked-badge">🔒 Pro feature</span>
-        <h2>Your portfolio, valued for you</h2>
+        <h2>Most collectors can't tell you if they're actually making money</h2>
         <p class="locked-lead">
-            Add a card in about ten seconds. SportCard101 values it against the median of real
-            tracked auction sales for that exact card and grade — not an asking price — and keeps
-            the number current as the sold-comp database grows every 30 minutes.
+            Not because they're careless — because the number is genuinely hard to see. You
+            remember what you paid for a card. You don't remember the shipping, the grading, or
+            what the platform took on the way out. So a sale <em>feels</em> like a win while the
+            money says otherwise.
         </p>
+
+        <figure class="locked-demo">
+            <figcaption>A real-shaped example</figcaption>
+            <table class="locked-math">
+                <tr><th colspan="2" class="lm-head">What you put in</th></tr>
+                <tr><td>Card</td><td>$420.00</td></tr>
+                <tr><td>Shipping in</td><td>$12.50</td></tr>
+                <tr class="lm-total"><td>Your real cost</td><td>$432.50</td></tr>
+
+                <tr><th colspan="2" class="lm-head">What you got back</th></tr>
+                <tr><td>Sold for</td><td>$470.00</td></tr>
+                <tr><td>Selling fees <small>(say 13%)</small></td><td>−$61.10</td></tr>
+                <tr><td>Shipping out</td><td>−$8.00</td></tr>
+                <tr class="lm-total"><td>Actually received</td><td>$400.90</td></tr>
+            </table>
+            <p class="locked-verdict">
+                Looks like <strong class="pos">+$50.00</strong>.
+                Really <strong class="neg">−$31.60</strong>.
+            </p>
+            <p class="locked-demo-note">
+                An $81.60 swing on one card — and nothing on the listing page would have told you.
+            </p>
+        </figure>
+
+        <h3 class="locked-h3">What tracking actually changes</h3>
         <ul class="locked-list">
-            <li><strong>Cost basis</strong><span>Card and shipping in one running total</span></li>
-            <li><strong>Live valuation</strong><span>90-day sold-comp median for your exact grade</span></li>
-            <li><strong>Unrealized P&amp;L</strong><span>Where you stand before you sell</span></li>
-            <li><strong>Realized P&amp;L</strong><span>Booked profit once a card sells</span></li>
-            <li><strong>Full card record</strong><span>Grade, cert, source, storage, photos, notes</span></li>
+            <li><strong>You learn your real break-even</strong>
+                <span>The number you have to clear to make a cent — fees and both legs of
+                      shipping included. Price below it and you are paying someone to take
+                      the card.</span></li>
+            <li><strong>You notice when a card has run</strong>
+                <span>Cards don't announce themselves. Yours are valued against the median of
+                      real completed sales for that exact card and grade — not asking prices —
+                      and re-checked as new sales land every 30 minutes. A card quietly up 60%
+                      is a selling decision you can only make if you can see it.</span></li>
+            <li><strong>You find out which buys actually worked</strong>
+                <span>Booked profit across everything you've sold shows the pattern — which
+                      players, sets and grades returned, and which ones you keep losing on.
+                      That is the difference between collecting and buying well.</span></li>
+            <li><strong>You stop guessing at tax time</strong>
+                <span>If you sell with any regularity you need cost basis per card with dates.
+                      Reconstructing it in April from old emails is miserable; having it already
+                      is not.</span></li>
         </ul>
+
+        <p class="locked-close">
+            SportCard101 already tells you what's <em>worth buying</em>.
+            This is the half that tells you whether it worked.
+        </p>
         <a class="btn btn-primary btn-lg" href="/member/account.php">Upgrade to Pro →</a>
-        <p class="locked-foot">Your free account keeps its deal alerts and the AI deal board.</p>
+        <p class="locked-foot">
+            Adding a card takes about ten seconds — paste the name, the rest can wait.
+            Your free account keeps its deal alerts and the AI deal board either way.
+        </p>
     </section>
     <?php
     layout_footer();
