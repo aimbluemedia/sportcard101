@@ -16,10 +16,11 @@ $mail     = MailList::status($pdo, Auth::userId());
 $canPause = Kit::canPause(kit_config($config['kit'] ?? []));
 
 // Top deals preview.
+$live  = sql_still_live('l');   // ended auctions must not sit on the board
 $deals = $pdo->query(
     "SELECT l.*, s.label AS search_label FROM listings l
      JOIN searches s ON s.id = l.search_id
-     WHERE l.is_deal = 1
+     WHERE l.is_deal = 1 AND {$live}
      ORDER BY (l.ai_verdict='BUY') DESC, l.ai_hidden_gem DESC, l.discount_pct DESC
      LIMIT 3"
 )->fetchAll();

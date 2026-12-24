@@ -31,7 +31,8 @@ $one = fn (string $sql): int => (int)$pdo->query($sql)->fetchColumn();
 $stats = [
     'Members'        => $one("SELECT COUNT(*) FROM users WHERE role='member'"),
     'Paid members'   => $one("SELECT COUNT(*) FROM users WHERE sub_status IN ('trialing','active')"),
-    'Active deals'   => $one("SELECT COUNT(*) FROM listings WHERE is_deal=1"),
+    // It says Active, so it must not count auctions that have ended.
+    'Active deals'   => $one("SELECT COUNT(*) FROM listings WHERE is_deal=1 AND " . sql_still_live('listings')),
     'Lessons'        => $one("SELECT COUNT(*) FROM content_lessons WHERE is_published=1"),
     'Referrals'      => $one("SELECT COUNT(*) FROM referrals"),
     'Searches'       => $one("SELECT COUNT(*) FROM searches WHERE active=1"),
