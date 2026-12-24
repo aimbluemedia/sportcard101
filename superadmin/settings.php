@@ -91,6 +91,21 @@ if (isset($_GET['test']) && $_GET['test'] === 'kit') {
     flash($ok ? 'success' : 'error', 'Kit: ' . $msg);
     redirect('/superadmin/settings.php');
 }
+// Not a redirect like the others: the whole point is to SHOW the ids, and
+// a flash message is the wrong shape for a list you copy a number out of.
+$kitTags = null;
+$kitTagsMsg = '';
+$kitTagNow = 0;
+if (isset($_GET['test']) && $_GET['test'] === 'kittags') {
+    $cfgForTags = kit_config($config['kit'] ?? []);
+    $kitTagNow  = (int) ($cfgForTags['tag_id'] ?? 0);   // own variable: the one
+                                                        // further down is set
+                                                        // inside a render branch
+    [$ok, $kitTagsMsg, $kitTags] = Kit::tags($cfgForTags);
+    if (!$ok) {
+        $kitTags = [];
+    }
+}
 if (isset($_GET['test']) && $_GET['test'] === 'ai') {
     [$ok, $msg] = (new AiAnalyst(ai_config($config['ai'])))->testConnection();
     flash($ok ? 'success' : 'error', 'Claude: ' . $msg);
@@ -419,7 +434,33 @@ if ($cronLastRun) {
         <a class="btn" href="/superadmin/settings.php?test=ebay">⚡ Test eBay connection</a>
         <a class="btn" href="/superadmin/settings.php?test=ai">🤖 Test Claude connection</a>
         <a class="btn" href="/superadmin/settings.php?test=kit">📣 Test Kit connection</a>
+        <a class="btn" href="/superadmin/settings.php?test=kittags">🏷️ Find my Kit tag IDs</a>
     </div>
+
+    <?php if ($kitTags !== null): ?>
+        <div class="kit-tags">
+            <?php if ($kitTags === []): ?>
+                <p><strong>No tags came back.</strong> <?= e($kitTagsMsg) ?></p>
+                <p class="field-help">If you have a tag in Kit, check the API key above is for the same
+                    account. Without a tag ID, members can only unsubscribe permanently — they get no
+                    pause option.</p>
+            <?php else: ?>
+                <p><strong>Your Kit tags.</strong> Copy the ID into “Kit tag ID” above, then Save.</p>
+                <table class="kit-tags-table">
+                    <thead><tr><th>ID</th><th>Tag name</th><th></th></tr></thead>
+                    <tbody>
+                    <?php foreach ($kitTags as $t): ?>
+                        <tr<?= (int)$t['id'] === $kitTagNow ? ' class="is-current"' : '' ?>>
+                            <td><code><?= (int)$t['id'] ?></code></td>
+                            <td><?= e($t['name']) ?></td>
+                            <td><?= (int)$t['id'] === $kitTagNow ? '← currently in use' : '' ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
 </form>
 <?php
 layout_footer();

@@ -402,3 +402,9 @@ hr { border: none; border-top: 1px solid var(--border); }
 .mail-unsub > summary { cursor: pointer; color: #b3261e; font-weight: 600; }
 .mail-unsub-body { margin-top: 10px; padding-left: 12px; border-left: 2px solid rgba(255,255,255,.14); }
 .mail-unsub-body p { margin: 0 0 8px; }
+
+/* Kit tag lookup in Settings */
+.kit-tags { margin-top: 18px; padding: 14px 16px; border: 1px solid rgba(255,255,255,.14); border-radius: 10px; }
+.kit-tags-table { width: auto; min-width: 320px; margin-top: 10px; }
+.kit-tags-table code { font-size: 14px; }
+.kit-tags-table tr.is-current { font-weight: 600; }

@@ -265,6 +265,31 @@ final class Kit
     }
 
     /**
+     * Every tag on the account, with its id.
+     *
+     * Kit's own interface does not show tag IDs anywhere obvious, and the
+     * tag ID is what pause depends on, so the admin page looks them up
+     * rather than sending anyone hunting through URLs.
+     *
+     * @return array{0:bool,1:string,2:array<int,array{id:int,name:string}>}
+     */
+    public static function tags(array $cfg): array
+    {
+        [$ok, $msg, $json] = self::call($cfg, 'GET', self::base($cfg) . '/tags', null);
+        if (!$ok) {
+            return [false, $msg, []];
+        }
+
+        $out = [];
+        foreach ((is_array($json['tags'] ?? null) ? $json['tags'] : []) as $t) {
+            if (is_array($t) && isset($t['id'])) {
+                $out[] = ['id' => (int) $t['id'], 'name' => (string) ($t['name'] ?? '')];
+            }
+        }
+        return [true, count($out) . ' tag' . (count($out) === 1 ? '' : 's') . ' found.', $out];
+    }
+
+    /**
      * Can a pause even work on this account?
      *
      * Only if broadcasts are targeted at a tag. With no tag configured the
